@@ -1,0 +1,215 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { backend } from './lib/backend';
+import { Sidebar } from './components/Sidebar';
+import { ChatPane } from './components/ChatPane';
+import { SettingsModal } from './components/SettingsModal';
+import { BrowserVmPane } from './components/BrowserVmPane';
+import { SkillStudio } from './components/SkillStudio';
+import type {
+  ChatMessage,
+  Conversation,
+  DiscoveredModel,
+  HarnessSettings,
+  ModelPathConfig,
+  Project,
+} from './types/harness';
+
+export const App: React.FC = () => {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [conversationsByProject, setConversationsByProject] = useState<
+    Record<string, Conversation[]>
+  >({});
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [settings, setSettings] = useState<HarnessSettings | null>(null);
+  const [modelPaths, setModelPaths] = useState<ModelPathConfig[]>([]);
+  const [models, setModels] = useState<DiscoveredModel[]>([]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [activeView, setActiveView] = useState<'chat' | 'sandbox' | 'skills'>('chat');
+
+  useEffect(() => {
+    const bootstrap = async () => {
+      const [projs, cfg, paths, foundModels] = await Promise.all([
+        backend.listProjects(),
+        backend.getSettings(),
+        backend.listModelPaths(),
+        backend.scanModels(),
+      ]);
+
+      setProjects(projs);
+      setSettings(cfg);
+      setModelPaths(paths);
+      setModels(foundModels);
+
+      const convMap: Record<string, Conversation[]> = {};
+      for (const p of projs) {
+        convMap[p.id] = await backend.listConversations(p.id);
+      }
+      setConversationsByProject(convMap);
+
+      if (projs.length > 0) {
+        const firstProj = projs[0];
+        setActiveProjectId(firstProj.id);
+        const firstConv = convMap[firstProj.id]?.[0];
+        if (firstConv) {
+          setActiveConversationId(firstConv.id);
+          setMessages(await backend.listMessages(firstConv.id));
+        }
+      }
+    };
+    void bootstrap();
+  }, []);
+
+  const activeProject = useMemo(
+    () => projects.find((p) => p.id === activeProjectId) ?? null,
+    [projects, activeProjectId],
+  );
+
+  const activeConversation = useMemo(() => {
+    if (!activeProjectId || !activeConversationId) return null;
+    return (
+      (conversationsByProject[activeProjectId] ?? []).find(
+        (c) => c.id === activeConversationId,
+      ) ?? null
+    );
+  }, [conversationsByProject, activeProjectId, activeConversationId]);
+
+  const activeModelName = useMemo(() => {
+    if (!settings?.active_model_id) return 'No model selected';
+    const match = models.find((m) => m.id === settings.active_model_id);
+    return match ? match.name : settings.active_model_id;
+  }, [settings, models]);
+
+  const handleSelectConversation = async (projectId: string, conversationId: string) => {
+    setActiveProjectId(projectId);
+    setActiveConversationId(conversationId);
+    setMessages(await backend.listMessages(conversationId));
+  };
+
+  const handleCreateProject = async (name: string, rootPath: string) => {
+    const proj = await backend.createProject(name, rootPath, '');
+    const convo = await backend.createConversation(
+      proj.id,
+      'New Thread',
+      settings?.active_model_id ?? null,
+    );
+    setProjects((prev) => [...prev, proj]);
+    setConversationsByProject((prev) => ({ ...prev, [proj.id]: [convo] }));
+    setActiveProjectId(proj.id);
+    setActiveConversationId(convo.id);
+    setMessages([]);
+  };
+
+  const handleCreateConversation = async (projectId: string) => {
+    const convo = await backend.createConversation(
+      projectId,
+      `Thread ${(conversationsByProject[projectId]?.length ?? 0) + 1}`,
+      settings?.active_model_id ?? null,
+    );
+    setConversationsByProject((prev) => ({
+      ...prev,
+      [projectId]: [convo, ...(prev[projectId] ?? [])],
+    }));
+    setActiveProjectId(projectId);
+    setActiveConversationId(convo.id);
+    setMessages([]);
+    setActiveView('chat');
+  };
+
+  const handleAddModelPath = async (path: string) => {
+    await backend.addModelPath(path);
+    setModelPaths(await backend.listModelPaths());
+    setModels(await backend.scanModels());
+  };
+
+  const handleRemoveModelPath = async (id: string) => {
+    await backend.removeModelPath(id);
+    setModelPaths(await backend.listModelPaths());
+    setModels(await backend.scanModels());
+  };
+
+  const handleToggleModel = async (modelId: string, enabled: boolean) => {
+    await backend.toggleModel(modelId, enabled);
+    setModels(await backend.scanModels());
+  };
+
+  const handleSelectActiveModel = async (modelId: string) => {
+    if (!settings) return;
+    const updated = await backend.saveSettings({ ...settings, active_model_id: modelId });
+    setSettings(updated);
+  };
+
+  const handleToggleLocalApi = async (
+    enabled: boolean,
+    port?: number,
+    regenerateKey?: boolean,
+  ) => {
+    const info = await backend.toggleLocalApi(enabled, port, regenerateKey);
+    if (!settings) return;
+    setSettings({
+      ...settings,
+      local_api_enabled: info.running,
+      local_api_port: info.port,
+      local_api_key: info.api_key,
+    });
+  };
+
+  const handleSaveSettings = async (next: HarnessSettings) => {
+    const saved = await backend.saveSettings(next);
+    setSettings(saved);
+  };
+
+  return (
+    <div className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
+      <Sidebar
+        projects={projects}
+        conversationsByProject={conversationsByProject}
+        activeProjectId={activeProjectId}
+        activeConversationId={activeConversationId}
+        activeModelName={activeModelName}
+        localApiRunning={settings?.local_api_enabled ?? false}
+        onSelectConversation={handleSelectConversation}
+        onCreateProject={handleCreateProject}
+        onCreateConversation={handleCreateConversation}
+        onOpenSettings={() => setSettingsOpen(true)}
+        activeView={activeView}
+        onChangeView={setActiveView}
+      />
+
+      {activeView === 'chat' && (
+        <ChatPane
+          project={activeProject}
+          conversation={activeConversation}
+          messages={messages}
+          activeModelName={activeModelName}
+          onMessagesChange={setMessages}
+          onTriggerLearnMode={() => setActiveView('skills')}
+        />
+      )}
+
+      {activeView === 'sandbox' && <BrowserVmPane project={activeProject} />}
+
+      {activeView === 'skills' && <SkillStudio />}
+
+      {settings && (
+        <SettingsModal
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          settings={settings}
+          modelPaths={modelPaths}
+          models={models}
+          onAddModelPath={handleAddModelPath}
+          onRemoveModelPath={handleRemoveModelPath}
+          onRescanModels={async () => setModels(await backend.scanModels())}
+          onToggleModel={handleToggleModel}
+          onSelectActiveModel={handleSelectActiveModel}
+          onToggleLocalApi={handleToggleLocalApi}
+          onSaveSettings={handleSaveSettings}
+        />
+      )}
+    </div>
+  );
+};
+
+export default App;
