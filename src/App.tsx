@@ -13,6 +13,7 @@ import type {
   DiscoveredModel,
   HarnessSettings,
   ModelPathConfig,
+  PiStatus,
   Project,
 } from './types/harness';
 
@@ -25,6 +26,11 @@ export const App: React.FC = () => {
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [settings, setSettings] = useState<HarnessSettings | null>(null);
+  const [piStatus, setPiStatus] = useState<PiStatus>({
+    installed: false,
+    binary_path: null,
+    version: null,
+  });
   const [runtimes, setRuntimes] = useState<DetectedRuntime[]>([]);
   const [modelPaths, setModelPaths] = useState<ModelPathConfig[]>([]);
   const [models, setModels] = useState<DiscoveredModel[]>([]);
@@ -45,17 +51,19 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const bootstrap = async () => {
-      const [projs, cfg, paths, snap] = await Promise.all([
+      const [projs, cfg, paths, snap, pi] = await Promise.all([
         backend.listProjects(),
         backend.getSettings(),
         backend.listModelPaths(),
         backend.detectLocalAi(),
+        backend.getPiStatus(),
       ]);
 
       setProjects(projs);
       setModelPaths(paths);
       setRuntimes(snap.runtimes);
       setModels(snap.models);
+      setPiStatus(pi);
 
       let effectiveSettings = cfg;
       if (!cfg.active_model_id && snap.models.length > 0) {
@@ -214,6 +222,7 @@ export const App: React.FC = () => {
             messages={messages}
             models={models}
             activeModel={activeModel}
+            piInstalled={piStatus.installed}
             agentPanelOpen={agentPanelOpen}
             onToggleAgentPanel={() => setAgentPanelOpen((v) => !v)}
             onSelectModel={handleSelectActiveModel}
@@ -248,6 +257,11 @@ export const App: React.FC = () => {
           open={settingsOpen}
           onClose={() => setSettingsOpen(false)}
           settings={settings}
+          piStatus={piStatus}
+          onInstallPi={async () => {
+            const next = await backend.installPiRuntime();
+            setPiStatus(next);
+          }}
           runtimes={runtimes}
           modelPaths={modelPaths}
           models={models}

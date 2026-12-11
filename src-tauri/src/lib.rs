@@ -11,7 +11,7 @@ use harness_core::models::{
     discover_models, probe_live_runtimes, DetectedRuntime, DiscoveredModel,
 };
 use harness_core::plugins::PluginManifest;
-use harness_core::runtime::{ActiveRuntimeStatus, ChatCompletionInput, QueuedPrompt};
+use harness_core::runtime::{ActiveRuntimeStatus, ChatCompletionInput, PiStatus, QueuedPrompt};
 use harness_core::sandbox::{SandboxExecResult, SandboxLease};
 use harness_core::skills::{adapt_skill_nl, compile_demonstration, RecordedEvent, SkillScript};
 use harness_core::slm_router::{IntentRoutingResult, PermissionDecision, PermissionReviewResult};
@@ -124,6 +124,8 @@ async fn detect_local_ai(state: State<'_, AppState>) -> Result<DiscoverySnapshot
             merged.push(m);
         }
     }
+
+    let _ = state.runtime.sync_pi_models_json(&merged);
 
     Ok(DiscoverySnapshot {
         runtimes,
@@ -240,6 +242,30 @@ async fn chat_with_model(
     state
         .runtime
         .complete_chat(&endpoint_url, &model_name, messages)
+        .await
+}
+
+#[tauri::command]
+async fn get_pi_status(state: State<'_, AppState>) -> Result<PiStatus, String> {
+    Ok(state.runtime.detect_pi().await)
+}
+
+#[tauri::command]
+async fn install_pi_runtime(state: State<'_, AppState>) -> Result<PiStatus, String> {
+    state.runtime.install_pi().await
+}
+
+#[tauri::command]
+async fn run_with_pi(
+    state: State<'_, AppState>,
+    workspace_dir: String,
+    provider_hint: String,
+    model_name: String,
+    prompt: String,
+) -> Result<String, String> {
+    state
+        .runtime
+        .run_pi_prompt(&workspace_dir, &provider_hint, &model_name, &prompt)
         .await
 }
 
@@ -430,6 +456,9 @@ pub fn run() {
             runtime_status,
             start_model_worker,
             chat_with_model,
+            get_pi_status,
+            install_pi_runtime,
+            run_with_pi,
             enqueue_prompt,
             push_steering,
             route_intent,

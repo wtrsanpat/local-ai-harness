@@ -158,3 +158,9 @@ export interface SandboxExecResult {
   stderr: string;
   backend_used: string;
 }
+
+export interface PiStatus {
+  installed: boolean;
+  binary_path: string | null;
+  version: string | null;
+}

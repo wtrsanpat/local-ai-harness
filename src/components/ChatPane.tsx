@@ -26,6 +26,7 @@ interface ChatPaneProps {
   messages: ChatMessage[];
   models: DiscoveredModel[];
   activeModel: DiscoveredModel | null;
+  piInstalled?: boolean;
   agentPanelOpen: boolean;
   onToggleAgentPanel: () => void;
   onSelectModel: (modelId: string) => void;
@@ -40,6 +41,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   messages,
   models,
   activeModel,
+  piInstalled = false,
   agentPanelOpen,
   onToggleAgentPanel,
   onSelectModel,
@@ -83,7 +85,14 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
 
     let replyText = '';
     try {
-      if (activeModel && activeModel.endpoint_url) {
+      if (piInstalled && activeModel && route.category === 'code_and_files') {
+        replyText = await backend.runWithPi(
+          project?.root_path ?? '~',
+          activeModel.runtime_hint,
+          activeModel.name,
+          promptText,
+        );
+      } else if (activeModel && activeModel.endpoint_url) {
         const history = nextList.map((m) => ({ role: m.role, content: m.content }));
         const systemPrompt = project?.context_prompt
           ? [{ role: 'system', content: project.context_prompt }]

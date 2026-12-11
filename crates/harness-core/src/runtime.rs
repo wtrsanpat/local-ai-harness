@@ -30,8 +30,16 @@ pub struct ChatCompletionInput {
     pub content: String,
 }
 
-/// Manages embedded llama-server (Metal GGUF) and mlx_lm.server (Apple Silicon MLX) workers,
-/// real OpenAI-compatible inference calls, prompt queues, and live steering buffers.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PiStatus {
+    pub installed: bool,
+    pub binary_path: Option<String>,
+    pub version: Option<String>,
+}
+
+/// Manages embedded llama-server (Metal GGUF), mlx_lm.server (Apple Silicon MLX),
+/// `pi` agentic CLI (`https://pi.dev`), real OpenAI-compatible inference calls,
+/// prompt queues, and live steering buffers.
 pub struct RuntimeSupervisor {
     worker: RwLock<Option<ManagedWorker>>,
     queues: RwLock<HashMap<String, VecDeque<QueuedPrompt>>>,
@@ -213,6 +221,139 @@ impl RuntimeSupervisor {
             .as_str()
             .ok_or_else(|| "Unexpected response format from local AI runtime".to_string())?;
         Ok(text.to_string())
+    }
+
+    // --- Pi (`https://pi.dev`) Core Agentic Engine ---
+
+    pub async fn detect_pi(&self) -> PiStatus {
+        let mut candidates = vec!["pi".to_string()];
+        if let Some(home) = dirs::home_dir() {
+            candidates.push(home.join(".local/bin/pi").to_string_lossy().to_string());
+            candidates.push(home.join(".pi/bin/pi").to_string_lossy().to_string());
+        }
+        candidates.push("/opt/homebrew/bin/pi".to_string());
+        candidates.push("/usr/local/bin/pi".to_string());
+
+        for bin in candidates {
+            if let Ok(out) = Command::new(&bin).arg("--version").output().await {
+                if out.status.success() {
+                    let ver = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                    return PiStatus {
+                        installed: true,
+                        binary_path: Some(bin),
+                        version: if ver.is_empty() { None } else { Some(ver) },
+                    };
+                }
+            }
+        }
+
+        PiStatus {
+            installed: false,
+            binary_path: None,
+            version: None,
+        }
+    }
+
+    pub async fn install_pi(&self) -> Result<PiStatus, String> {
+        let out = Command::new("/bin/sh")
+            .args(["-c", "curl -fsSL https://pi.dev/install.sh | sh"])
+            .output()
+            .await
+            .map_err(|e| format!("Failed to run pi.dev installer: {}", e))?;
+
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("pi.dev installer failed: {}", err));
+        }
+
+        Ok(self.detect_pi().await)
+    }
+
+    /// Writes discovered local OpenAI-compatible runtimes into `~/.pi/agent/models.json`
+    /// so `pi` can use Ollama, LM Studio, MLX-LM, and llama.cpp automatically.
+    pub fn sync_pi_models_json(&self, models: &[DiscoveredModel]) -> Result<(), String> {
+        let Some(home) = dirs::home_dir() else {
+            return Ok(());
+        };
+        let pi_dir = home.join(".pi/agent");
+        std::fs::create_dir_all(&pi_dir).map_err(|e| e.to_string())?;
+
+        let mut providers = serde_json::Map::new();
+        for m in models.iter().filter(|m| m.enabled) {
+            if let Some(endpoint) = &m.endpoint_url {
+                let provider_key = format!("mausforge-{}", m.runtime_hint);
+                let clean_model = m
+                    .name
+                    .split_once('/')
+                    .map(|(_, rest)| rest)
+                    .unwrap_or(&m.name);
+
+                let entry = providers.entry(provider_key).or_insert_with(|| {
+                    json!({
+                        "baseUrl": endpoint,
+                        "api": "openai-completions",
+                        "apiKey": "local",
+                        "models": []
+                    })
+                });
+                if let Some(arr) = entry.get_mut("models").and_then(|v| v.as_array_mut()) {
+                    arr.push(json!({ "id": clean_model }));
+                }
+            }
+        }
+
+        let doc = json!({ "providers": providers });
+        let out_path = pi_dir.join("models.json");
+        let pretty = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
+        std::fs::write(out_path, pretty).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Runs a prompt through `pi -p` inside the project's workspace directory.
+    pub async fn run_pi_prompt(
+        &self,
+        workspace_dir: &str,
+        provider_hint: &str,
+        model_name: &str,
+        prompt: &str,
+    ) -> Result<String, String> {
+        let status = self.detect_pi().await;
+        let bin = status
+            .binary_path
+            .ok_or_else(|| "Pi CLI is not installed. Install it from Settings → Models & AI.".to_string())?;
+
+        let expanded = if let Some(rest) = workspace_dir.strip_prefix("~/") {
+            dirs::home_dir()
+                .map(|h| h.join(rest))
+                .unwrap_or_else(|| std::path::PathBuf::from(workspace_dir))
+        } else {
+            std::path::PathBuf::from(workspace_dir)
+        };
+        let cwd = if expanded.is_dir() {
+            expanded
+        } else {
+            dirs::home_dir().unwrap_or_else(|| std::path::PathBuf::from("."))
+        };
+
+        let clean_model = model_name
+            .split_once('/')
+            .map(|(_, rest)| rest)
+            .unwrap_or(model_name);
+
+        let provider = format!("mausforge-{}", provider_hint);
+        let out = Command::new(bin)
+            .args(["--provider", &provider, "--model", clean_model, "-p", prompt])
+            .current_dir(cwd)
+            .output()
+            .await
+            .map_err(|e| format!("Failed to execute pi: {}", e))?;
+
+        if !out.status.success() {
+            let err = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("pi exited with error: {}", err));
+        }
+
+        Ok(String::from_utf8_lossy(&out.stdout).to_string())
     }
 
     // --- Message Queue ---

@@ -17,12 +17,15 @@ import type {
   DiscoveredModel,
   HarnessSettings,
   ModelPathConfig,
+  PiStatus,
 } from '../types/harness';
 
 interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
   settings: HarnessSettings;
+  piStatus: PiStatus;
+  onInstallPi: () => Promise<void>;
   runtimes: DetectedRuntime[];
   modelPaths: ModelPathConfig[];
   models: DiscoveredModel[];
@@ -41,6 +44,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   open,
   onClose,
   settings,
+  piStatus,
+  onInstallPi,
   runtimes,
   modelPaths,
   models,
@@ -55,6 +60,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [tab, setTab] = useState<TabId>('models');
   const [newPath, setNewPath] = useState('');
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [installingPi, setInstallingPi] = useState(false);
 
   if (!open) return null;
 
@@ -124,6 +130,50 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="flex-1 space-y-6 overflow-y-auto p-6">
             {tab === 'models' && (
               <>
+                {/* Pi (pi.dev) Core Agentic Harness */}
+                <div className="flex items-center justify-between rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3">
+                  <div>
+                    <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          piStatus.installed ? 'bg-emerald-400' : 'bg-amber-400'
+                        }`}
+                      />
+                      Pi Agent Core (pi.dev)
+                      {piStatus.version && (
+                        <span className="rounded bg-white/[0.08] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300">
+                          {piStatus.version}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-[11px] text-zinc-400">
+                      {piStatus.installed
+                        ? `Synced with ~/.pi/agent/models.json (${piStatus.binary_path})`
+                        : 'Powers read/write/edit/bash/MCP tool loops for local models.'}
+                    </div>
+                  </div>
+                  {!piStatus.installed ? (
+                    <button
+                      disabled={installingPi}
+                      onClick={async () => {
+                        setInstallingPi(true);
+                        try {
+                          await onInstallPi();
+                        } finally {
+                          setInstallingPi(false);
+                        }
+                      }}
+                      className="rounded-xl bg-indigo-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-400 disabled:opacity-50"
+                    >
+                      {installingPi ? 'Installing pi...' : 'Install pi.dev'}
+                    </button>
+                  ) : (
+                    <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
+                      Active Base
+                    </span>
+                  )}
+                </div>
+
                 {/* Live Detected Runtimes on Mac */}
                 <div>
                   <div className="mb-2.5 flex items-center justify-between">

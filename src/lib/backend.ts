@@ -8,6 +8,7 @@ import type {
   LocalApiInfo,
   ModelPathConfig,
   PermissionReviewResult,
+  PiStatus,
   PluginManifest,
   Project,
   SandboxExecResult,
@@ -258,6 +259,33 @@ export const backend = {
       return tauriInvoke('chat_with_model', { endpointUrl, modelName, messages });
     }
     return `Connected in browser preview mode. In the macOS app, this sends directly to ${modelName} at ${endpointUrl}.`;
+  },
+
+  async getPiStatus(): Promise<PiStatus> {
+    if (isTauriRuntime()) return tauriInvoke('get_pi_status');
+    return { installed: false, binary_path: null, version: null };
+  },
+
+  async installPiRuntime(): Promise<PiStatus> {
+    if (isTauriRuntime()) return tauriInvoke('install_pi_runtime');
+    return { installed: true, binary_path: '~/.local/bin/pi', version: '1.7.0' };
+  },
+
+  async runWithPi(
+    workspaceDir: string,
+    providerHint: string,
+    modelName: string,
+    prompt: string,
+  ): Promise<string> {
+    if (isTauriRuntime()) {
+      return tauriInvoke('run_with_pi', {
+        workspaceDir,
+        providerHint,
+        modelName,
+        prompt,
+      });
+    }
+    return `(preview) pi --provider mausforge-${providerHint} --model ${modelName} -p "${prompt}"`;
   },
 
   async routeIntent(input: string): Promise<IntentRoutingResult> {
