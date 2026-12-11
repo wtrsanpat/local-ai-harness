@@ -243,6 +243,24 @@ fn expand_tilde(raw: &str) -> PathBuf {
     PathBuf::from(raw)
 }
 
+fn resolve_friendly_model_name(path: &Path, fallback: &str) -> String {
+    for ancestor in path.ancestors() {
+        if let Some(comp) = ancestor.file_name().and_then(|s| s.to_str()) {
+            if let Some(rest) = comp.strip_prefix("models--") {
+                return rest.replace("--", "/");
+            }
+        }
+    }
+    fallback.to_string()
+}
+
+fn is_hf_internal_cache_path(path: &Path) -> bool {
+    path.components().any(|c| {
+        let s = c.as_os_str().to_string_lossy();
+        s == "blobs" || s == "refs" || s == ".no_exist"
+    })
+}
+
 fn scan_directory(
     root: &Path,
     db: &Database,
@@ -252,31 +270,35 @@ fn scan_directory(
     let mut mlx_dirs: HashSet<PathBuf> = HashSet::new();
 
     for entry in WalkDir::new(root)
-        .max_depth(5)
+        .max_depth(6)
         .follow_links(true)
         .into_iter()
         .filter_map(|e| e.ok())
     {
+        if is_hf_internal_cache_path(entry.path()) {
+            continue;
+        }
         if entry.file_type().is_dir() && is_mlx_model_dir(entry.path()) {
             let dir_path = entry.path().to_path_buf();
-            let dir_name = dir_path
+            let raw_dir_name = dir_path
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_else(|| "mlx-model".to_string());
-            let id = format!("mlx/{}", sanitize_id(&dir_name));
+            let friendly_name = resolve_friendly_model_name(&dir_path, &raw_dir_name);
+            let id = format!("mlx/{}", sanitize_id(&friendly_name));
 
             if seen_ids.insert(id.clone()) {
                 let size_bytes = dir_safetensors_size(&dir_path);
                 let enabled = db.get_model_enabled(&id).unwrap_or(true);
                 out.push(DiscoveredModel {
                     id,
-                    name: dir_name.clone(),
+                    name: friendly_name.clone(),
                     path: dir_path.to_string_lossy().to_string(),
                     format: ModelFormat::Mlx,
                     runtime_hint: "mlx-lm".to_string(),
                     endpoint_url: None,
                     size_bytes,
-                    quantization: infer_quantization(&dir_name),
+                    quantization: infer_quantization(&friendly_name),
                     enabled,
                     live: false,
                 });
@@ -286,19 +308,17 @@ fn scan_directory(
     }
 
     for entry in WalkDir::new(root)
-        .max_depth(5)
+        .max_depth(6)
         .follow_links(true)
         .into_iter()
         .filter_map(|e| e.ok())
     {
-        if !entry.file_type().is_file() {
+        if !entry.file_type().is_file() || is_hf_internal_cache_path(entry.path()) {
             continue;
         }
         let path = entry.path();
-        if let Some(parent) = path.parent() {
-            if mlx_dirs.contains(parent) {
-                continue;
-            }
+        if path.ancestors().any(|a| mlx_dirs.contains(a)) {
+            continue;
         }
 
         let ext = path
@@ -312,19 +332,20 @@ fn scan_directory(
                     .file_stem()
                     .map(|s| s.to_string_lossy().to_string())
                     .unwrap_or_else(|| "model".to_string());
-                let id = format!("gguf/{}", sanitize_id(&fname));
+                let friendly = resolve_friendly_model_name(path, &fname);
+                let id = format!("gguf/{}", sanitize_id(&friendly));
                 if seen_ids.insert(id.clone()) {
-                    let size_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                    let size_bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
                     let enabled = db.get_model_enabled(&id).unwrap_or(true);
                     out.push(DiscoveredModel {
                         id,
-                        name: fname.clone(),
+                        name: friendly.clone(),
                         path: path.to_string_lossy().to_string(),
                         format: ModelFormat::Gguf,
                         runtime_hint: "llama.cpp".to_string(),
                         endpoint_url: None,
                         size_bytes,
-                        quantization: infer_quantization(&fname),
+                        quantization: infer_quantization(&friendly),
                         enabled,
                         live: false,
                     });
@@ -335,19 +356,20 @@ fn scan_directory(
                     .file_stem()
                     .map(|s| s.to_string_lossy().to_string())
                     .unwrap_or_else(|| "weights".to_string());
-                let id = format!("safetensors/{}", sanitize_id(&fname));
+                let friendly = resolve_friendly_model_name(path, &fname);
+                let id = format!("safetensors/{}", sanitize_id(&friendly));
                 if seen_ids.insert(id.clone()) {
-                    let size_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                    let size_bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
                     let enabled = db.get_model_enabled(&id).unwrap_or(true);
                     out.push(DiscoveredModel {
                         id,
-                        name: fname.clone(),
+                        name: friendly.clone(),
                         path: path.to_string_lossy().to_string(),
                         format: ModelFormat::Safetensors,
                         runtime_hint: "mlx-lm".to_string(),
                         endpoint_url: None,
                         size_bytes,
-                        quantization: infer_quantization(&fname),
+                        quantization: infer_quantization(&friendly),
                         enabled,
                         live: false,
                     });
@@ -390,7 +412,7 @@ fn dir_safetensors_size(dir: &Path) -> u64 {
                         .map(|s| s.eq_ignore_ascii_case("safetensors"))
                         .unwrap_or(false)
                 })
-                .filter_map(|e| e.metadata().ok().map(|m| m.len()))
+                .filter_map(|e| std::fs::metadata(e.path()).ok().map(|m| m.len()))
                 .sum()
         })
         .unwrap_or(0)
