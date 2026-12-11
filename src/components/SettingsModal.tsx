@@ -88,9 +88,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
-      <div className="animate-modal-in flex h-[78vh] w-full max-w-4xl overflow-hidden rounded-2xl border border-white/[0.1] bg-[#141419] shadow-2xl">
+      <div className="animate-modal-in flex h-[78vh] w-full max-w-4xl overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0f0f0f] shadow-2xl">
         {/* Left Settings Nav (ChatGPT-style) */}
-        <div className="flex w-52 shrink-0 flex-col border-r border-white/[0.06] bg-[#101014] p-3">
+        <div className="flex w-52 shrink-0 flex-col border-r border-white/[0.06] bg-[#080808] p-3">
           <div className="mb-3 flex items-center gap-2 px-2 py-1">
             <Settings className="h-4 w-4 text-zinc-400" />
             <span className="text-sm font-semibold text-zinc-100">Settings</span>
@@ -131,12 +131,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {tab === 'models' && (
               <>
                 {/* Pi (pi.dev) Core Agentic Harness */}
-                <div className="flex items-center justify-between rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-4 py-3">
+                <div className="flex items-center justify-between rounded-xl border border-white/20 bg-white/[0.07] px-4 py-3">
                   <div>
                     <div className="flex items-center gap-2 text-xs font-semibold text-zinc-100">
                       <span
                         className={`h-2 w-2 rounded-full ${
-                          piStatus.installed ? 'bg-emerald-400' : 'bg-amber-400'
+                          piStatus.installed ? 'bg-white' : 'bg-zinc-300'
                         }`}
                       />
                       Pi Agent Core (pi.dev)
@@ -163,12 +163,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           setInstallingPi(false);
                         }
                       }}
-                      className="rounded-xl bg-indigo-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-400 disabled:opacity-50"
+                      className="rounded-xl bg-white text-black px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-200 disabled:opacity-50"
                     >
                       {installingPi ? 'Installing pi...' : 'Install pi.dev'}
                     </button>
                   ) : (
-                    <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 text-[11px] font-medium text-emerald-300">
+                    <span className="rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-medium text-zinc-200">
                       Active Base
                     </span>
                   )}
@@ -192,13 +192,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {runtimes.map((rt) => (
                       <div
                         key={rt.kind}
-                        className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#1a1a21] px-3.5 py-2.5"
+                        className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#141414] px-3.5 py-2.5"
                       >
                         <div>
                           <div className="flex items-center gap-2 text-xs font-medium text-zinc-100">
                             <span
                               className={`h-2 w-2 rounded-full ${
-                                rt.running ? 'bg-emerald-400' : 'bg-zinc-600'
+                                rt.running ? 'bg-white' : 'bg-zinc-600'
                               }`}
                             />
                             {rt.name}
@@ -226,7 +226,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       value={newPath}
                       onChange={(e) => setNewPath(e.target.value)}
                       placeholder="~/Models or /Volumes/SSD/Weights"
-                      className="flex-1 rounded-xl bg-[#0d0d10] px-3 py-2 text-xs text-zinc-100 ring-1 ring-white/[0.08] outline-none focus:ring-indigo-500"
+                      className="flex-1 rounded-xl bg-[#000000] px-3 py-2 text-xs text-zinc-100 ring-1 ring-white/[0.08] outline-none focus:ring-white/40"
                     />
                     <button
                       onClick={() => {
@@ -234,7 +234,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         onAddModelPath(newPath.trim());
                         setNewPath('');
                       }}
-                      className="flex items-center gap-1.5 rounded-xl bg-indigo-500 px-3.5 py-2 text-xs font-medium text-white hover:bg-indigo-400"
+                      className="flex items-center gap-1.5 rounded-xl bg-white text-black px-3.5 py-2 text-xs font-medium text-white hover:bg-zinc-200"
                     >
                       <FolderPlus className="h-3.5 w-3.5" />
                       Add
@@ -244,12 +244,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {modelPaths.map((p) => (
                       <div
                         key={p.id}
-                        className="flex items-center justify-between rounded-xl bg-[#0d0d10] px-3 py-2 text-xs text-zinc-300 ring-1 ring-white/[0.06]"
+                        className="flex items-center justify-between rounded-xl bg-[#000000] px-3 py-2 text-xs text-zinc-300 ring-1 ring-white/[0.06]"
                       >
                         <span className="truncate font-mono">{p.path}</span>
                         <button
                           onClick={() => onRemoveModelPath(p.id)}
-                          className="rounded p-1 text-zinc-500 hover:bg-white/[0.06] hover:text-rose-400"
+                          className="rounded p-1 text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-300"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -268,7 +268,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     return (
                       <div
                         key={m.id}
-                        className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#18181f] px-3.5 py-2.5"
+                        className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#141414] px-3.5 py-2.5"
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
@@ -279,7 +279,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                               {m.runtime_hint}
                             </span>
                             {m.live && (
-                              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
+                              <span className="rounded bg-white/15 px-1.5 py-0.5 text-[10px] text-zinc-200">
                                 Running
                               </span>
                             )}
@@ -296,7 +296,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             onClick={() => onSelectActiveModel(m.id)}
                             className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
                               isActive
-                                ? 'bg-indigo-500 text-white'
+                                ? 'bg-white text-black'
                                 : 'bg-white/[0.07] text-zinc-300 hover:bg-white/[0.12]'
                             }`}
                           >
@@ -305,7 +305,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           <button
                             onClick={() => onToggleModel(m.id, !m.enabled)}
                             className={`relative inline-flex h-5 w-9 items-center rounded-full transition ${
-                              m.enabled ? 'bg-emerald-500' : 'bg-zinc-700'
+                              m.enabled ? 'bg-white' : 'bg-zinc-700'
                             }`}
                           >
                             <span
@@ -324,7 +324,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {tab === 'api' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#18181f] p-4">
+                <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#141414] p-4">
                   <div>
                     <div className="text-sm font-medium text-zinc-100">
                       OpenAI-Compatible Local Server
@@ -336,7 +336,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <button
                     onClick={() => onToggleLocalApi(!settings.local_api_enabled)}
                     className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
-                      settings.local_api_enabled ? 'bg-emerald-500' : 'bg-zinc-700'
+                      settings.local_api_enabled ? 'bg-white' : 'bg-zinc-700'
                     }`}
                   >
                     <span
@@ -348,23 +348,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl border border-white/[0.07] bg-[#0d0d10] p-3">
+                  <div className="rounded-xl border border-white/[0.07] bg-[#000000] p-3">
                     <div className="text-[10px] font-medium text-zinc-500 uppercase">Base URL</div>
                     <div className="mt-1.5 flex items-center justify-between gap-2">
-                      <code className="truncate text-xs text-emerald-300">{baseUrl}</code>
+                      <code className="truncate text-xs text-zinc-200">{baseUrl}</code>
                       <button
                         onClick={() => copyText('url', baseUrl)}
                         className="rounded p-1 text-zinc-400 hover:bg-white/[0.06]"
                       >
                         {copiedField === 'url' ? (
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          <Check className="h-3.5 w-3.5 text-white" />
                         ) : (
                           <Copy className="h-3.5 w-3.5" />
                         )}
                       </button>
                     </div>
                   </div>
-                  <div className="rounded-xl border border-white/[0.07] bg-[#0d0d10] p-3">
+                  <div className="rounded-xl border border-white/[0.07] bg-[#000000] p-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-medium text-zinc-500 uppercase">
                         API Key
@@ -377,7 +377,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             true,
                           )
                         }
-                        className="text-[10px] text-indigo-400 hover:text-indigo-300"
+                        className="text-[10px] text-white hover:text-white"
                       >
                         Regenerate
                       </button>
@@ -391,7 +391,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         className="rounded p-1 text-zinc-400 hover:bg-white/[0.06]"
                       >
                         {copiedField === 'key' ? (
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          <Check className="h-3.5 w-3.5 text-white" />
                         ) : (
                           <Copy className="h-3.5 w-3.5" />
                         )}
@@ -404,7 +404,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {tab === 'slm' && (
               <div className="space-y-4">
-                <div className="space-y-3 rounded-xl border border-white/[0.07] bg-[#18181f] p-4">
+                <div className="space-y-3 rounded-xl border border-white/[0.07] bg-[#141414] p-4">
                   <div>
                     <label className="text-xs text-zinc-400">1. Chat Intent Router (&lt;1B)</label>
                     <input
@@ -419,7 +419,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           },
                         })
                       }
-                      className="mt-1 w-full rounded-xl bg-[#0d0d10] px-3 py-2 text-xs text-zinc-100 ring-1 ring-white/[0.08] outline-none"
+                      className="mt-1 w-full rounded-xl bg-[#000000] px-3 py-2 text-xs text-zinc-100 ring-1 ring-white/[0.08] outline-none"
                     />
                   </div>
                   <div>
@@ -438,7 +438,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           },
                         })
                       }
-                      className="mt-1 w-full rounded-xl bg-[#0d0d10] px-3 py-2 text-xs text-zinc-100 ring-1 ring-white/[0.08] outline-none"
+                      className="mt-1 w-full rounded-xl bg-[#000000] px-3 py-2 text-xs text-zinc-100 ring-1 ring-white/[0.08] outline-none"
                     />
                   </div>
                   <div>
@@ -457,12 +457,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                           },
                         })
                       }
-                      className="mt-1 w-full rounded-xl bg-[#0d0d10] px-3 py-2 text-xs text-zinc-100 ring-1 ring-white/[0.08] outline-none"
+                      className="mt-1 w-full rounded-xl bg-[#000000] px-3 py-2 text-xs text-zinc-100 ring-1 ring-white/[0.08] outline-none"
                     />
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#18181f] p-4">
+                <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#141414] p-4">
                   <div>
                     <div className="text-sm font-medium text-zinc-100">
                       Allow Host macOS GUI Control
@@ -479,7 +479,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       })
                     }
                     className={`relative inline-flex h-6 w-11 items-center rounded-full transition ${
-                      settings.host_computer_use_enabled ? 'bg-amber-500' : 'bg-zinc-700'
+                      settings.host_computer_use_enabled ? 'bg-white' : 'bg-zinc-700'
                     }`}
                   >
                     <span
@@ -493,7 +493,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
 
             {tab === 'vm' && (
-              <div className="space-y-4 rounded-xl border border-white/[0.07] bg-[#18181f] p-4">
+              <div className="space-y-4 rounded-xl border border-white/[0.07] bg-[#141414] p-4">
                 <div>
                   <div className="flex justify-between text-xs text-zinc-300">
                     <span>MicroVM Memory Allocation</span>
@@ -510,7 +510,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         vm_memory_gb: parseInt(e.target.value, 10),
                       })
                     }
-                    className="mt-2 w-full accent-indigo-500"
+                    className="mt-2 w-full accent-white"
                   />
                 </div>
                 <div>
@@ -529,7 +529,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         vm_cpus: parseInt(e.target.value, 10),
                       })
                     }
-                    className="mt-2 w-full accent-indigo-500"
+                    className="mt-2 w-full accent-white"
                   />
                 </div>
               </div>

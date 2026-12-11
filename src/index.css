@@ -8,8 +8,8 @@
 body {
   margin: 0;
   overflow: hidden;
-  background-color: #0d0d10;
-  color: #ececf1;
+  background-color: #000000;
+  color: #ffffff;
 }
 
 @keyframes fadeSlideUp {
@@ -50,9 +50,9 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.14);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.28);
 }

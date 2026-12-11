@@ -198,7 +198,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-[#0d0d10] text-zinc-100">
+    <div className="flex h-screen w-screen overflow-hidden bg-[#000000] text-zinc-100">
       <Sidebar
         projects={projects}
         conversationsByProject={conversationsByProject}

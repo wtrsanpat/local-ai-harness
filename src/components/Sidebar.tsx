@@ -61,7 +61,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-white/[0.06] bg-[#131317] select-none">
+    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-white/[0.06] bg-[#0a0a0a] select-none">
       {/* macOS traffic-light safe top bar */}
       <div
         data-tauri-drag-region
@@ -139,14 +139,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {addingProject && (
           <form
             onSubmit={handleAddProject}
-            className="animate-message-in mb-2.5 space-y-1.5 rounded-xl border border-white/[0.08] bg-[#1a1a20] p-2.5"
+            className="animate-message-in mb-2.5 space-y-1.5 rounded-xl border border-white/[0.08] bg-[#141414] p-2.5"
           >
             <input
               type="text"
               placeholder="Workspace name"
               value={newProjName}
               onChange={(e) => setNewProjName(e.target.value)}
-              className="w-full rounded-lg bg-[#0e0e12] px-2.5 py-1.5 text-xs text-zinc-100 outline-none ring-1 ring-white/[0.08] focus:ring-indigo-500/70"
+              className="w-full rounded-lg bg-[#0e0e12] px-2.5 py-1.5 text-xs text-zinc-100 outline-none ring-1 ring-white/[0.08] focus:ring-white/40"
               autoFocus
             />
             <input
@@ -154,7 +154,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               placeholder="Folder path (e.g. ~/Projects)"
               value={newProjPath}
               onChange={(e) => setNewProjPath(e.target.value)}
-              className="w-full rounded-lg bg-[#0e0e12] px-2.5 py-1.5 text-xs text-zinc-300 outline-none ring-1 ring-white/[0.08] focus:ring-indigo-500/70"
+              className="w-full rounded-lg bg-[#0e0e12] px-2.5 py-1.5 text-xs text-zinc-300 outline-none ring-1 ring-white/[0.08] focus:ring-white/40"
             />
             <div className="flex justify-end gap-1.5 pt-1">
               <button
@@ -166,7 +166,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </button>
               <button
                 type="submit"
-                className="rounded-md bg-indigo-500 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-indigo-400"
+                className="rounded-md bg-white text-black px-2.5 py-1 text-[11px] font-medium text-white hover:bg-zinc-200"
               >
                 Add
               </button>
@@ -196,7 +196,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     ) : (
                       <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
                     )}
-                    <Folder className="h-3.5 w-3.5 shrink-0 text-indigo-400/80" />
+                    <Folder className="h-3.5 w-3.5 shrink-0 text-white" />
                     <span className="truncate font-medium">{project.name}</span>
                   </button>
                   <button
@@ -247,7 +247,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span
               className={`h-2 w-2 shrink-0 rounded-full ${
                 liveRuntimeCount > 0
-                  ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.7)]'
+                  ? 'bg-white shadow-[0_0_8px_rgba(255,255,255,0.6)]'
                   : 'bg-zinc-600'
               }`}
             />

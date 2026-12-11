@@ -37,13 +37,13 @@ export const SkillStudio: React.FC = () => {
   };
 
   return (
-    <div className="flex h-full flex-1 flex-col bg-zinc-950">
+    <div className="flex h-full flex-1 flex-col bg-black">
       <header
         data-tauri-drag-region
         className="flex h-12 items-center justify-between border-b border-zinc-800/70 px-5"
       >
         <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-indigo-400" />
+          <Sparkles className="h-4 w-4 text-white" />
           <span className="text-sm font-medium text-zinc-100">
             /learn — Demonstration Skill Synthesis & Spatial Adaptation
           </span>
@@ -53,18 +53,18 @@ export const SkillStudio: React.FC = () => {
             onClick={() => setRecording((r) => !r)}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
               recording
-                ? 'bg-rose-500/20 text-rose-300 ring-1 ring-rose-500/40'
+                ? 'bg-white/15 text-zinc-200 ring-1 ring-white/30'
                 : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
             }`}
           >
             <Circle
-              className={`h-3 w-3 ${recording ? 'animate-pulse fill-rose-400 text-rose-400' : ''}`}
+              className={`h-3 w-3 ${recording ? 'animate-pulse fill-white text-zinc-300' : ''}`}
             />
             {recording ? 'Stop Recording (ScreenCaptureKit + CGEventTap)' : 'Record Demonstration'}
           </button>
           <button
             onClick={() => setSkill(SAMPLE_SKILL)}
-            className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
+            className="flex items-center gap-1.5 rounded-lg bg-white text-black px-3 py-1.5 text-xs font-medium text-white hover:bg-white text-black"
           >
             <Play className="h-3.5 w-3.5" />
             Reset Demo Skill
@@ -74,7 +74,7 @@ export const SkillStudio: React.FC = () => {
 
       <div className="grid flex-1 grid-cols-1 gap-4 overflow-y-auto p-5 lg:grid-cols-2">
         {/* Left: Natural-Language Spatial/Logic Adaptation */}
-        <section className="flex flex-col gap-4 rounded-xl border border-zinc-800 bg-zinc-900/40 p-4">
+        <section className="flex flex-col gap-4 rounded-xl border border-zinc-800 bg-neutral-900/40 p-4">
           <div>
             <h3 className="text-sm font-semibold text-zinc-100">
               Iterative Spatial & Logic Adaptation
@@ -90,11 +90,11 @@ export const SkillStudio: React.FC = () => {
               rows={3}
               value={adaptationPrompt}
               onChange={(e) => setAdaptationPrompt(e.target.value)}
-              className="w-full rounded-lg bg-zinc-950 p-3 text-xs text-zinc-100 ring-1 ring-zinc-800 outline-none focus:ring-indigo-500"
+              className="w-full rounded-lg bg-black p-3 text-xs text-zinc-100 ring-1 ring-zinc-800 outline-none focus:ring-white/40"
             />
             <button
               type="submit"
-              className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500"
+              className="flex items-center gap-1.5 rounded-lg bg-white text-black px-4 py-2 text-xs font-medium text-white hover:bg-white text-black"
             >
               <Wand2 className="h-3.5 w-3.5" />
               Apply Spatial Adaptation
@@ -109,7 +109,7 @@ export const SkillStudio: React.FC = () => {
               {skill.adaptation_history.map((h, i) => (
                 <div
                   key={i}
-                  className="rounded-lg border border-indigo-500/20 bg-indigo-500/5 px-3 py-2 text-xs text-indigo-200"
+                  className="rounded-lg border border-white/15 bg-white/[0.04] px-3 py-2 text-xs text-zinc-200"
                 >
                   {h}
                 </div>
@@ -119,8 +119,8 @@ export const SkillStudio: React.FC = () => {
         </section>
 
         {/* Right: Compiled Declarative JSON Skill Script */}
-        <section className="flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-zinc-900/40">
-          <div className="flex items-center justify-between border-b border-zinc-800 bg-zinc-900/80 px-4 py-2.5">
+        <section className="flex flex-col overflow-hidden rounded-xl border border-zinc-800 bg-neutral-900/40">
+          <div className="flex items-center justify-between border-b border-zinc-800 bg-neutral-900/80 px-4 py-2.5">
             <span className="font-mono text-xs text-zinc-200">
               /skill {skill.name}
             </span>
@@ -128,7 +128,7 @@ export const SkillStudio: React.FC = () => {
               Declarative JSON
             </span>
           </div>
-          <pre className="flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed text-emerald-300">
+          <pre className="flex-1 overflow-auto p-4 font-mono text-xs leading-relaxed text-zinc-200">
             {JSON.stringify(skill, null, 2)}
           </pre>
         </section>

@@ -149,11 +149,11 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
   ];
 
   return (
-    <aside className="animate-message-in flex h-full w-[420px] shrink-0 flex-col border-l border-white/[0.07] bg-[#111115]">
+    <aside className="animate-message-in flex h-full w-[420px] shrink-0 flex-col border-l border-white/[0.07] bg-[#0a0a0a]">
       {/* OpenMausBot-style Top Segmented Pill Bar */}
       <div className="flex h-12 items-center justify-between border-b border-white/[0.06] px-3">
         <div className="w-6" />
-        <div className="flex items-center gap-0.5 rounded-full border border-white/[0.07] bg-[#18181d] p-0.5">
+        <div className="flex items-center gap-0.5 rounded-full border border-white/[0.07] bg-[#141414] p-0.5">
           {(['screen', 'browser', 'data', 'files'] as DrawerTab[]).map((t) => (
             <button
               key={t}
@@ -195,8 +195,8 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
                         : 'this computer'}
                 </span>
               </div>
-              <div className="flex aspect-video flex-col items-center justify-center rounded-2xl border border-white/[0.08] bg-[#0a0a0d] p-4 text-center">
-                <Cpu className="h-7 w-7 text-indigo-400/80" />
+              <div className="flex aspect-video flex-col items-center justify-center rounded-2xl border border-white/[0.08] bg-[#050505] p-4 text-center">
+                <Cpu className="h-7 w-7 text-white" />
                 <div className="mt-2 text-xs font-medium text-zinc-200">
                   {lease
                     ? `${lease.vm_name} (${lease.backend})`
@@ -210,7 +210,7 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
                 {workMode === 'browser' && (
                   <button
                     onClick={() => onChangeTab('browser')}
-                    className="mt-3 rounded-lg bg-indigo-500/20 px-3 py-1 text-[11px] font-medium text-indigo-300 ring-1 ring-indigo-500/30 hover:bg-indigo-500/30"
+                    className="mt-3 rounded-lg bg-white/15 px-3 py-1 text-[11px] font-medium text-white ring-1 ring-white/25 hover:bg-white text-black/30"
                   >
                     Open Browser Tab
                   </button>
@@ -235,11 +235,11 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
                       }}
                       className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border px-2 py-3 text-center transition-all ${
                         selected
-                          ? 'border-indigo-500/70 bg-indigo-500/12 text-white shadow-[0_0_0_1px_rgba(99,102,241,0.35)]'
-                          : 'border-white/[0.07] bg-[#18181e] text-zinc-300 hover:border-white/[0.14] hover:bg-[#1e1e25]'
+                          ? 'border-white/60 bg-white/10 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.3)]'
+                          : 'border-white/[0.07] bg-[#141414] text-zinc-300 hover:border-white/[0.14] hover:bg-[#1c1c1c]'
                       }`}
                     >
-                      <span className={selected ? 'text-indigo-300' : 'text-zinc-400'}>
+                      <span className={selected ? 'text-white' : 'text-zinc-400'}>
                         {opt.icon}
                       </span>
                       <span className="text-[11px] font-medium leading-tight">{opt.label}</span>
@@ -263,7 +263,7 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
               <button
                 type="button"
                 onClick={() => setIframeKey((k) => k + 1)}
-                className="rounded-lg bg-[#18181e] p-1.5 text-zinc-400 hover:text-white"
+                className="rounded-lg bg-[#141414] p-1.5 text-zinc-400 hover:text-white"
               >
                 <RotateCw className="h-3.5 w-3.5" />
               </button>
@@ -271,18 +271,18 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
                 type="text"
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
-                className="flex-1 rounded-lg bg-[#18181e] px-2.5 py-1.5 text-xs text-zinc-100 ring-1 ring-white/[0.08] outline-none focus:ring-indigo-500"
+                className="flex-1 rounded-lg bg-[#141414] px-2.5 py-1.5 text-xs text-zinc-100 ring-1 ring-white/[0.08] outline-none focus:ring-white/40"
               />
               <button
                 type="submit"
-                className="rounded-lg bg-[#18181e] p-1.5 text-zinc-200 hover:bg-white/[0.1]"
+                className="rounded-lg bg-[#141414] p-1.5 text-zinc-200 hover:bg-white/[0.1]"
               >
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
               <button
                 type="button"
                 onClick={handleOpenIsolatedWindow}
-                className="flex items-center gap-1 rounded-lg bg-indigo-500 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-indigo-400"
+                className="flex items-center gap-1 rounded-lg bg-white text-black px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-zinc-200"
                 title="Open native incognito WebKit window"
               >
                 <ExternalLink className="h-3 w-3" />
@@ -290,7 +290,7 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
               </button>
             </form>
             {windowNote && (
-              <div className="rounded-lg bg-indigo-500/10 px-2.5 py-1 text-[11px] text-indigo-200">
+              <div className="rounded-lg bg-white/[0.07] px-2.5 py-1 text-[11px] text-zinc-200">
                 {windowNote}
               </div>
             )}
@@ -316,16 +316,16 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
                 rows={2}
                 value={adaptPrompt}
                 onChange={(e) => setAdaptPrompt(e.target.value)}
-                className="w-full rounded-xl bg-[#18181e] p-2.5 text-xs text-zinc-100 ring-1 ring-white/[0.08] outline-none focus:ring-indigo-500"
+                className="w-full rounded-xl bg-[#141414] p-2.5 text-xs text-zinc-100 ring-1 ring-white/[0.08] outline-none focus:ring-white/40"
               />
               <button
                 type="submit"
-                className="w-full rounded-xl bg-indigo-500 py-1.5 text-xs font-medium text-white hover:bg-indigo-400"
+                className="w-full rounded-xl bg-white text-black py-1.5 text-xs font-medium text-white hover:bg-zinc-200"
               >
                 Apply NL Adaptation
               </button>
             </form>
-            <pre className="max-h-72 overflow-auto rounded-xl border border-white/[0.07] bg-[#0a0a0d] p-3 font-mono text-[11px] text-emerald-300">
+            <pre className="max-h-72 overflow-auto rounded-xl border border-white/[0.07] bg-[#050505] p-3 font-mono text-[11px] text-zinc-200">
               {JSON.stringify(skill, null, 2)}
             </pre>
           </div>
@@ -333,9 +333,9 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
 
         {activeTab === 'files' && (
           <div className="flex h-full flex-col gap-3">
-            <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#18181e] px-3 py-2 text-xs">
+            <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#141414] px-3 py-2 text-xs">
               <span className="flex items-center gap-2 text-zinc-300">
-                <FolderOpen className="h-3.5 w-3.5 text-indigo-400" />
+                <FolderOpen className="h-3.5 w-3.5 text-white" />
                 {project?.root_path ?? '~/Projects'}
               </span>
               <span className="flex items-center gap-1 text-[10px] text-zinc-500">
@@ -345,8 +345,8 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
             </div>
 
             <form onSubmit={handleRunCmd} className="flex gap-1.5">
-              <div className="flex flex-1 items-center gap-1.5 rounded-xl bg-[#18181e] px-2.5 py-1.5 ring-1 ring-white/[0.08]">
-                <Terminal className="h-3.5 w-3.5 text-emerald-400" />
+              <div className="flex flex-1 items-center gap-1.5 rounded-xl bg-[#141414] px-2.5 py-1.5 ring-1 ring-white/[0.08]">
+                <Terminal className="h-3.5 w-3.5 text-white" />
                 <input
                   type="text"
                   value={cmdInput}
@@ -356,7 +356,7 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
               </div>
               <button
                 type="submit"
-                className="flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
+                className="flex items-center gap-1 rounded-xl bg-white text-black px-3 py-1.5 text-xs font-medium text-white hover:bg-white"
               >
                 <Play className="h-3 w-3" />
                 Run
@@ -367,15 +367,15 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
               {cmdLog.map((item, i) => (
                 <div
                   key={i}
-                  className="rounded-xl border border-white/[0.07] bg-[#0a0a0d] p-2.5"
+                  className="rounded-xl border border-white/[0.07] bg-[#050505] p-2.5"
                 >
-                  <div className="text-indigo-300">$ {item.cmd}</div>
-                  {item.err && <div className="mt-1 text-rose-400">{item.err}</div>}
+                  <div className="text-white">$ {item.cmd}</div>
+                  {item.err && <div className="mt-1 text-zinc-300">{item.err}</div>}
                   {item.res?.stdout && (
                     <pre className="mt-1 whitespace-pre-wrap text-zinc-300">{item.res.stdout}</pre>
                   )}
                   {item.res?.stderr && (
-                    <pre className="mt-1 whitespace-pre-wrap text-amber-400">{item.res.stderr}</pre>
+                    <pre className="mt-1 whitespace-pre-wrap text-zinc-300">{item.res.stderr}</pre>
                   )}
                 </div>
               ))}

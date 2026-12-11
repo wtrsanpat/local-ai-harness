@@ -93,13 +93,13 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           activeModel.name,
           promptText,
         );
-      } else if (activeModel && activeModel.endpoint_url) {
+      } else if (activeModel) {
         const history = nextList.map((m) => ({ role: m.role, content: m.content }));
         const systemPrompt = project?.context_prompt
           ? [{ role: 'system', content: project.context_prompt }]
           : [];
         replyText = await backend.chatWithModel(
-          activeModel.endpoint_url,
+          activeModel.endpoint_url ?? '',
           activeModel.name,
           [...systemPrompt, ...history],
         );
@@ -161,7 +161,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   };
 
   return (
-    <div className="flex h-full flex-1 flex-col bg-[#0d0d10]">
+    <div className="flex h-full flex-1 flex-col bg-[#000000]">
       {/* ChatGPT-style clean header with model dropdown */}
       <header
         data-tauri-drag-region
@@ -174,13 +174,13 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
           >
             <span>{activeModel ? activeModel.name : 'Select Local AI'}</span>
             {activeModel?.live && (
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              <span className="h-1.5 w-1.5 rounded-full bg-white" />
             )}
             <ChevronDown className="h-3.5 w-3.5 text-zinc-400" />
           </button>
 
           {modelMenuOpen && (
-            <div className="animate-modal-in absolute top-11 left-0 z-30 w-72 rounded-2xl border border-white/[0.08] bg-[#18181d] p-1.5 shadow-2xl">
+            <div className="animate-modal-in absolute top-11 left-0 z-30 w-72 rounded-2xl border border-white/[0.08] bg-[#141414] p-1.5 shadow-2xl">
               <div className="px-2.5 py-1.5 text-[11px] font-medium text-zinc-500">
                 Detected Local Models
               </div>
@@ -209,7 +209,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                     </div>
                   </div>
                   {m.live && (
-                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-300">
+                    <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] text-zinc-200">
                       Live
                     </span>
                   )}
@@ -222,7 +222,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
         <div className="flex items-center gap-2">
           {lastRoute && (
             <span className="animate-message-in flex items-center gap-1 rounded-full bg-white/[0.05] px-2.5 py-1 text-[11px] text-zinc-400">
-              <Zap className="h-3 w-3 text-indigo-400" />
+              <Zap className="h-3 w-3 text-white" />
               {lastRoute.category} · {lastRoute.latency_ms}ms
             </span>
           )}
@@ -231,7 +231,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             title="Toggle Screen, Browser & VM Panel"
             className={`rounded-xl p-2 transition-colors ${
               agentPanelOpen
-                ? 'bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40'
+                ? 'bg-white/15 text-white ring-1 ring-white/30'
                 : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100'
             }`}
           >
@@ -255,25 +255,25 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             <div className="mt-7 grid w-full max-w-xl grid-cols-2 gap-2.5 sm:grid-cols-3">
               <button
                 onClick={() => setInput('Summarize the files in my current workspace')}
-                className="flex flex-col items-start gap-1 rounded-2xl border border-white/[0.07] bg-[#141418] p-3.5 text-left transition-all hover:border-white/[0.14] hover:bg-[#19191f]"
+                className="flex flex-col items-start gap-1 rounded-2xl border border-white/[0.07] bg-[#111111] p-3.5 text-left transition-all hover:border-white/[0.14] hover:bg-[#181818]"
               >
-                <Terminal className="h-4 w-4 text-indigo-400" />
+                <Terminal className="h-4 w-4 text-white" />
                 <span className="text-xs font-medium text-zinc-200">Workspace Task</span>
                 <span className="text-[11px] text-zinc-500">Inspect local files</span>
               </button>
               <button
                 onClick={onOpenVm}
-                className="flex flex-col items-start gap-1 rounded-2xl border border-white/[0.07] bg-[#141418] p-3.5 text-left transition-all hover:border-white/[0.14] hover:bg-[#19191f]"
+                className="flex flex-col items-start gap-1 rounded-2xl border border-white/[0.07] bg-[#111111] p-3.5 text-left transition-all hover:border-white/[0.14] hover:bg-[#181818]"
               >
-                <Compass className="h-4 w-4 text-emerald-400" />
+                <Compass className="h-4 w-4 text-white" />
                 <span className="text-xs font-medium text-zinc-200">Open VM &amp; Web</span>
                 <span className="text-[11px] text-zinc-500">Isolated browser</span>
               </button>
               <button
                 onClick={onTriggerLearnMode}
-                className="flex flex-col items-start gap-1 rounded-2xl border border-white/[0.07] bg-[#141418] p-3.5 text-left transition-all hover:border-white/[0.14] hover:bg-[#19191f]"
+                className="flex flex-col items-start gap-1 rounded-2xl border border-white/[0.07] bg-[#111111] p-3.5 text-left transition-all hover:border-white/[0.14] hover:bg-[#181818]"
               >
-                <Sparkles className="h-4 w-4 text-amber-400" />
+                <Sparkles className="h-4 w-4 text-zinc-300" />
                 <span className="text-xs font-medium text-zinc-200">Record /learn</span>
                 <span className="text-[11px] text-zinc-500">Teach a GUI skill</span>
               </button>
@@ -296,7 +296,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                 <div
                   className={
                     msg.role === 'user'
-                      ? 'max-w-[78%] rounded-3xl bg-[#24242b] px-4 py-2.5 text-[14px] leading-relaxed text-zinc-100'
+                      ? 'max-w-[78%] rounded-3xl bg-[#1f1f1f] px-4 py-2.5 text-[14px] leading-relaxed text-zinc-100'
                       : 'min-w-0 flex-1 text-[14px] leading-relaxed whitespace-pre-wrap text-zinc-200'
                   }
                 >
@@ -323,10 +323,10 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       {/* Live Steering + Queue Strip */}
       {(isGenerating || queuedPrompts.length > 0) && (
         <div className="mx-auto mb-2 w-full max-w-3xl px-4">
-          <div className="animate-message-in space-y-2 rounded-2xl border border-white/[0.08] bg-[#16161b] p-2.5">
+          <div className="animate-message-in space-y-2 rounded-2xl border border-white/[0.08] bg-[#111111] p-2.5">
             {isGenerating && (
               <form onSubmit={handleSteerSubmit} className="flex items-center gap-2">
-                <Compass className="h-4 w-4 shrink-0 text-amber-400" />
+                <Compass className="h-4 w-4 shrink-0 text-zinc-300" />
                 <input
                   type="text"
                   value={steeringInput}
@@ -336,7 +336,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                 />
                 <button
                   type="submit"
-                  className="rounded-lg bg-amber-500/20 px-2.5 py-1 text-[11px] font-medium text-amber-300 hover:bg-amber-500/30"
+                  className="rounded-lg bg-white/15 px-2.5 py-1 text-[11px] font-medium text-zinc-200 hover:bg-white/30"
                 >
                   Steer
                 </button>
@@ -344,7 +344,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             )}
             {queuedPrompts.length > 0 && (
               <div className="flex items-center gap-2 text-xs text-zinc-400">
-                <ListPlus className="h-3.5 w-3.5 text-indigo-400" />
+                <ListPlus className="h-3.5 w-3.5 text-white" />
                 <span>Queued ({queuedPrompts.length})</span>
               </div>
             )}
@@ -356,7 +356,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       <div className="px-4 pb-5 pt-2">
         <form
           onSubmit={handleSubmit}
-          className="relative mx-auto flex max-w-3xl items-center gap-2 rounded-3xl border border-white/[0.09] bg-[#18181e] px-3.5 py-2.5 shadow-xl transition-colors focus-within:border-white/[0.2]"
+          className="relative mx-auto flex max-w-3xl items-center gap-2 rounded-3xl border border-white/[0.09] bg-[#141414] px-3.5 py-2.5 shadow-xl transition-colors focus-within:border-white/[0.2]"
         >
           <div className="relative">
             <button
@@ -367,7 +367,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
-                  activeModel?.live ? 'bg-emerald-400' : 'bg-zinc-500'
+                  activeModel?.live ? 'bg-white' : 'bg-zinc-500'
                 }`}
               />
               <span className="max-w-[140px] truncate">
@@ -377,7 +377,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
             </button>
 
             {composerModelMenuOpen && (
-              <div className="animate-modal-in absolute bottom-11 left-0 z-30 w-72 rounded-2xl border border-white/[0.08] bg-[#18181d] p-1.5 shadow-2xl">
+              <div className="animate-modal-in absolute bottom-11 left-0 z-30 w-72 rounded-2xl border border-white/[0.08] bg-[#141414] p-1.5 shadow-2xl">
                 <div className="px-2.5 py-1.5 text-[11px] font-medium text-zinc-500">
                   Switch Active AI
                 </div>
@@ -408,7 +408,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
                         </div>
                       </div>
                       {m.live && (
-                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-300">
+                        <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] text-zinc-200">
                           Live
                         </span>
                       )}

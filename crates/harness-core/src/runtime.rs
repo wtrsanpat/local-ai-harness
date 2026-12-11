@@ -179,6 +179,7 @@ impl RuntimeSupervisor {
     }
 
     /// Sends a real chat completion request to the active local runtime (Ollama, LM Studio, MLX, llama.cpp).
+    /// If Ollama (127.0.0.1:11434) is not running yet, attempts to launch it automatically.
     pub async fn complete_chat(
         &self,
         endpoint_url: &str,
@@ -186,6 +187,7 @@ impl RuntimeSupervisor {
         messages: Vec<ChatCompletionInput>,
     ) -> Result<String, String> {
         let client = reqwest::Client::builder()
+            .no_proxy()
             .timeout(Duration::from_secs(120))
             .build()
             .map_err(|e| e.to_string())?;
@@ -203,12 +205,32 @@ impl RuntimeSupervisor {
             "stream": false
         });
 
-        let resp = client
-            .post(&url)
-            .json(&payload)
-            .send()
-            .await
-            .map_err(|e| format!("Could not reach local AI at {}: {}", url, e))?;
+        let mut resp_result = client.post(&url).json(&payload).send().await;
+
+        // If Ollama isn't running yet, try starting it automatically and retrying
+        if resp_result.is_err() && url.contains("127.0.0.1:11434") {
+            let _ = self.try_start_ollama().await;
+            for _ in 0..8 {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                if client
+                    .get("http://127.0.0.1:11434/api/tags")
+                    .send()
+                    .await
+                    .map(|r| r.status().is_success())
+                    .unwrap_or(false)
+                {
+                    break;
+                }
+            }
+            resp_result = client.post(&url).json(&payload).send().await;
+        }
+
+        let resp = resp_result.map_err(|e| {
+            format!(
+                "Could not reach local AI at {}. Make sure your local AI runtime (e.g. Ollama or LM Studio) is running. ({})",
+                url, e
+            )
+        })?;
 
         if !resp.status().is_success() {
             let status = resp.status();
@@ -221,6 +243,18 @@ impl RuntimeSupervisor {
             .as_str()
             .ok_or_else(|| "Unexpected response format from local AI runtime".to_string())?;
         Ok(text.to_string())
+    }
+
+    async fn try_start_ollama(&self) -> Result<(), String> {
+        if cfg!(target_os = "macos") {
+            let _ = Command::new("open").args(["-a", "Ollama"]).output().await;
+        }
+        let mut cmd = Command::new("ollama");
+        cmd.arg("serve")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let _ = cmd.spawn();
+        Ok(())
     }
 
     // --- Pi (`https://pi.dev`) Core Agentic Engine ---

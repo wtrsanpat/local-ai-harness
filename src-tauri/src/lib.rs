@@ -239,9 +239,27 @@ async fn chat_with_model(
     model_name: String,
     messages: Vec<ChatCompletionInput>,
 ) -> Result<String, String> {
+    let target_endpoint = if endpoint_url.trim().is_empty() {
+        let (_, live_models) = probe_live_runtimes(&state.db).await;
+        let disk_models = discover_models(&state.db);
+        if let Some(m) = live_models
+            .into_iter()
+            .chain(disk_models.into_iter())
+            .find(|m| m.name == model_name || m.id == model_name)
+        {
+            let status = state.runtime.start_model(&m, 11437).await?;
+            tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+            status.endpoint_url
+        } else {
+            "http://127.0.0.1:11434/v1".to_string()
+        }
+    } else {
+        endpoint_url
+    };
+
     state
         .runtime
-        .complete_chat(&endpoint_url, &model_name, messages)
+        .complete_chat(&target_endpoint, &model_name, messages)
         .await
 }
 
