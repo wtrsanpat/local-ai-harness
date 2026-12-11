@@ -56,6 +56,7 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   const [activeSteeringNotes, setActiveSteeringNotes] = useState<string[]>([]);
   const [lastRoute, setLastRoute] = useState<IntentRoutingResult | null>(null);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [composerModelMenuOpen, setComposerModelMenuOpen] = useState(false);
   const abortRef = useRef(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -355,15 +356,68 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
       <div className="px-4 pb-5 pt-2">
         <form
           onSubmit={handleSubmit}
-          className="mx-auto flex max-w-3xl items-center gap-2 rounded-3xl border border-white/[0.09] bg-[#18181e] px-3.5 py-2.5 shadow-xl transition-colors focus-within:border-white/[0.2]"
+          className="relative mx-auto flex max-w-3xl items-center gap-2 rounded-3xl border border-white/[0.09] bg-[#18181e] px-3.5 py-2.5 shadow-xl transition-colors focus-within:border-white/[0.2]"
         >
-          <button
-            type="button"
-            onClick={() => setInput('/skill ')}
-            className="rounded-full px-2.5 py-1 text-xs font-medium text-zinc-400 transition-colors hover:bg-white/[0.07] hover:text-zinc-100"
-          >
-            /skill
-          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setComposerModelMenuOpen((v) => !v)}
+              title="Switch active local AI model"
+              className="flex items-center gap-1.5 rounded-full bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.11]"
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  activeModel?.live ? 'bg-emerald-400' : 'bg-zinc-500'
+                }`}
+              />
+              <span className="max-w-[140px] truncate">
+                {activeModel ? activeModel.name : 'Choose AI'}
+              </span>
+              <ChevronDown className="h-3 w-3 text-zinc-400" />
+            </button>
+
+            {composerModelMenuOpen && (
+              <div className="animate-modal-in absolute bottom-11 left-0 z-30 w-72 rounded-2xl border border-white/[0.08] bg-[#18181d] p-1.5 shadow-2xl">
+                <div className="px-2.5 py-1.5 text-[11px] font-medium text-zinc-500">
+                  Switch Active AI
+                </div>
+                <div className="max-h-64 overflow-y-auto">
+                  {enabledModels.length === 0 && (
+                    <div className="px-2.5 py-3 text-xs text-zinc-400">
+                      No models enabled. Check Settings → Models &amp; AI.
+                    </div>
+                  )}
+                  {enabledModels.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        onSelectModel(m.id);
+                        setComposerModelMenuOpen(false);
+                      }}
+                      className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
+                        activeModel?.id === m.id
+                          ? 'bg-white/[0.09] text-white'
+                          : 'text-zinc-300 hover:bg-white/[0.05]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-medium">{m.name}</div>
+                        <div className="text-[10px] text-zinc-500">
+                          {m.runtime_hint} {m.quantization ? `· ${m.quantization}` : ''}
+                        </div>
+                      </div>
+                      {m.live && (
+                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] text-emerald-300">
+                          Live
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
           <input
             type="text"
             value={input}
