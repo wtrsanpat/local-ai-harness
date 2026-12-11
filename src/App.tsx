@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { backend } from './lib/backend';
 import { Sidebar } from './components/Sidebar';
 import { ChatPane } from './components/ChatPane';
+import { AgentPanel, type DrawerTab, type WorkMode } from './components/AgentPanel';
 import { SettingsModal } from './components/SettingsModal';
 import { BrowserVmPane } from './components/BrowserVmPane';
 import { SkillStudio } from './components/SkillStudio';
@@ -30,6 +31,11 @@ export const App: React.FC = () => {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeView, setActiveView] = useState<'chat' | 'sandbox' | 'skills'>('chat');
 
+  // OpenMausBot-style right inspector drawer state
+  const [agentPanelOpen, setAgentPanelOpen] = useState(true);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('screen');
+  const [workMode, setWorkMode] = useState<WorkMode>('auto');
+
   const refreshAiDiscovery = async () => {
     const snap = await backend.detectLocalAi();
     setRuntimes(snap.runtimes);
@@ -51,7 +57,6 @@ export const App: React.FC = () => {
       setRuntimes(snap.runtimes);
       setModels(snap.models);
 
-      // Auto-select the first live model on the user's Mac if none is selected yet
       let effectiveSettings = cfg;
       if (!cfg.active_model_id && snap.models.length > 0) {
         const preferred = snap.models.find((m) => m.live && m.enabled) ?? snap.models[0];
@@ -202,17 +207,36 @@ export const App: React.FC = () => {
       />
 
       {activeView === 'chat' && (
-        <ChatPane
-          project={activeProject}
-          conversation={activeConversation}
-          messages={messages}
-          models={models}
-          activeModel={activeModel}
-          onSelectModel={handleSelectActiveModel}
-          onMessagesChange={setMessages}
-          onTriggerLearnMode={() => setActiveView('skills')}
-          onOpenVm={() => setActiveView('sandbox')}
-        />
+        <>
+          <ChatPane
+            project={activeProject}
+            conversation={activeConversation}
+            messages={messages}
+            models={models}
+            activeModel={activeModel}
+            agentPanelOpen={agentPanelOpen}
+            onToggleAgentPanel={() => setAgentPanelOpen((v) => !v)}
+            onSelectModel={handleSelectActiveModel}
+            onMessagesChange={setMessages}
+            onTriggerLearnMode={() => {
+              setAgentPanelOpen(true);
+              setDrawerTab('data');
+            }}
+            onOpenVm={() => {
+              setAgentPanelOpen(true);
+              setDrawerTab('browser');
+            }}
+          />
+          <AgentPanel
+            open={agentPanelOpen}
+            onClose={() => setAgentPanelOpen(false)}
+            activeTab={drawerTab}
+            onChangeTab={setDrawerTab}
+            workMode={workMode}
+            onChangeWorkMode={setWorkMode}
+            project={activeProject}
+          />
+        </>
       )}
 
       {activeView === 'sandbox' && <BrowserVmPane project={activeProject} />}

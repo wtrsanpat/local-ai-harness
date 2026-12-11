@@ -4,6 +4,7 @@ import {
   ChevronDown,
   Compass,
   ListPlus,
+  Monitor,
   Sparkles,
   Square,
   Terminal,
@@ -25,6 +26,8 @@ interface ChatPaneProps {
   messages: ChatMessage[];
   models: DiscoveredModel[];
   activeModel: DiscoveredModel | null;
+  agentPanelOpen: boolean;
+  onToggleAgentPanel: () => void;
   onSelectModel: (modelId: string) => void;
   onMessagesChange: (msgs: ChatMessage[]) => void;
   onTriggerLearnMode: () => void;
@@ -37,6 +40,8 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
   messages,
   models,
   activeModel,
+  agentPanelOpen,
+  onToggleAgentPanel,
   onSelectModel,
   onMessagesChange,
   onTriggerLearnMode,
@@ -211,6 +216,17 @@ export const ChatPane: React.FC<ChatPaneProps> = ({
               {lastRoute.category} · {lastRoute.latency_ms}ms
             </span>
           )}
+          <button
+            onClick={onToggleAgentPanel}
+            title="Toggle Screen, Browser & VM Panel"
+            className={`rounded-xl p-2 transition-colors ${
+              agentPanelOpen
+                ? 'bg-indigo-500/20 text-indigo-300 ring-1 ring-indigo-500/40'
+                : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100'
+            }`}
+          >
+            <Monitor className="h-4 w-4" />
+          </button>
         </div>
       </header>
 
