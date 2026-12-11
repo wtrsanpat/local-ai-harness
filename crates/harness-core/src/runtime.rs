@@ -89,8 +89,52 @@ impl RuntimeSupervisor {
         }
     }
 
-    /// Launches either `llama-server` (GGUF on Metal) or `mlx_lm.server` (MLX on Apple Silicon).
+    /// Resolves a CLI binary across macOS GUI app PATH, Homebrew, ~/.local/bin, and Python environments.
+    fn resolve_binary(name: &str) -> String {
+        let mut candidates = vec![
+            format!("/opt/homebrew/bin/{}", name),
+            format!("/usr/local/bin/{}", name),
+        ];
+        if let Some(home) = dirs::home_dir() {
+            candidates.push(home.join(".local/bin").join(name).to_string_lossy().to_string());
+            candidates.push(home.join(".lmstudio/bin").join(name).to_string_lossy().to_string());
+            candidates.push(home.join("miniforge3/bin").join(name).to_string_lossy().to_string());
+            candidates.push(home.join("miniconda3/bin").join(name).to_string_lossy().to_string());
+            candidates.push(home.join(".pyenv/shims").join(name).to_string_lossy().to_string());
+        }
+        for py_ver in ["3.13", "3.12", "3.11", "3.10"] {
+            candidates.push(format!(
+                "/Library/Frameworks/Python.framework/Versions/{}/bin/{}",
+                py_ver, name
+            ));
+        }
+        for c in candidates {
+            if std::path::Path::new(&c).is_file() {
+                return c;
+            }
+        }
+        name.to_string()
+    }
+
+    /// Launches either `llama-server` (GGUF on Metal) or `mlx_lm.server` (MLX on Apple Silicon)
+    /// and waits until its `/v1/models` health endpoint is ready.
     pub async fn start_model(&self, model: &DiscoveredModel, port: u16) -> Result<ActiveRuntimeStatus, String> {
+        // Reuse already-running worker for the same model
+        {
+            let guard = self.worker.read().await;
+            if let Some(w) = guard.as_ref() {
+                if w.model_id == model.id {
+                    return Ok(ActiveRuntimeStatus {
+                        running: true,
+                        engine: w.engine.clone(),
+                        model_id: Some(w.model_id.clone()),
+                        endpoint_url: w.endpoint_url.clone(),
+                        pid: w.child.id(),
+                    });
+                }
+            }
+        }
+
         self.stop_model().await;
 
         // If the model is already served by a live external local runtime (e.g. Ollama / LM Studio), bind directly
@@ -108,7 +152,8 @@ impl RuntimeSupervisor {
 
         let (engine, mut cmd) = match model.format {
             ModelFormat::Gguf => {
-                let mut c = Command::new("llama-server");
+                let bin = Self::resolve_binary("llama-server");
+                let mut c = Command::new(bin);
                 c.args([
                     "-m",
                     &model.path,
@@ -122,7 +167,15 @@ impl RuntimeSupervisor {
                 ("llama.cpp".to_string(), c)
             }
             ModelFormat::Mlx | ModelFormat::Safetensors => {
-                let mut c = Command::new("mlx_lm.server");
+                let bin = Self::resolve_binary("mlx_lm.server");
+                let mut c = if bin == "mlx_lm.server" && !std::path::Path::new(&bin).is_file() {
+                    let py = Self::resolve_binary("python3");
+                    let mut pc = Command::new(py);
+                    pc.args(["-m", "mlx_lm.server"]);
+                    pc
+                } else {
+                    Command::new(bin)
+                };
                 c.args([
                     "--model",
                     &model.path,
@@ -147,12 +200,48 @@ impl RuntimeSupervisor {
             }
         };
 
-        cmd.stdout(Stdio::null()).stderr(Stdio::null());
-        let child = cmd
+        cmd.stdout(Stdio::null()).stderr(Stdio::piped());
+        let mut child = cmd
             .spawn()
-            .map_err(|e| format!("Failed to start {} runtime: {}. Ensure {} is installed on PATH.", engine, e, engine))?;
+            .map_err(|e| format!("Failed to start {} runtime: {}. Install llama.cpp (`brew install llama.cpp`) or MLX (`pip install mlx-lm`).", engine, e))?;
 
         let endpoint_url = format!("http://127.0.0.1:{}/v1", port);
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_millis(500))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new());
+
+        // Poll up to 30 seconds for the local model to finish loading into unified memory
+        let mut ready = false;
+        for _ in 0..60 {
+            if let Ok(Some(status)) = child.try_wait() {
+                return Err(format!(
+                    "{} exited early (status {}). Make sure `{}` is installed and the model weights are valid.",
+                    engine, status, engine
+                ));
+            }
+            if client
+                .get(format!("{}/models", endpoint_url))
+                .send()
+                .await
+                .map(|r| r.status().is_success())
+                .unwrap_or(false)
+            {
+                ready = true;
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+
+        if !ready {
+            let _ = child.kill().await;
+            return Err(format!(
+                "{} timed out waiting to listen on port {}. Try opening LM Studio or Ollama instead.",
+                engine, port
+            ));
+        }
+
         let pid = child.id();
         let mut guard = self.worker.write().await;
         *guard = Some(ManagedWorker {

@@ -251,7 +251,6 @@ async fn chat_with_model(
             .find(|m| m.name == model_name || m.id == model_name)
         {
             let status = state.runtime.start_model(&m, 11437).await?;
-            tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
             status.endpoint_url
         } else {
             "http://127.0.0.1:11434/v1".to_string()
