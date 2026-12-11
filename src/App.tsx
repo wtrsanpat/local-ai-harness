@@ -244,6 +244,7 @@ export const App: React.FC = () => {
             workMode={workMode}
             onChangeWorkMode={setWorkMode}
             project={activeProject}
+            settingsOpen={settingsOpen}
           />
         </>
       )}

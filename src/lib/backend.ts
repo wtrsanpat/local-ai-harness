@@ -14,6 +14,7 @@ import type {
   SandboxExecResult,
   SandboxLease,
   SkillScript,
+  VmHealthReport,
 } from '../types/harness';
 
 declare global {
@@ -376,6 +377,38 @@ export const backend = {
     }
     window.open(url, '_blank', 'noopener,noreferrer');
     return 'Opened in new tab (preview mode)';
+  },
+
+  async mountEmbeddedBrowser(
+    url: string,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ): Promise<string> {
+    if (isTauriRuntime()) {
+      return tauriInvoke('mount_embedded_browser', { url, x, y, width, height });
+    }
+    return 'Mounted in preview';
+  },
+
+  async hideEmbeddedBrowser(): Promise<void> {
+    if (isTauriRuntime()) {
+      return tauriInvoke('hide_embedded_browser');
+    }
+  },
+
+  async checkVmHealth(workspaceMount: string): Promise<VmHealthReport> {
+    if (isTauriRuntime()) {
+      return tauriInvoke('check_vm_health', { workspaceMount });
+    }
+    return {
+      hypervisor_supported: true,
+      arch: 'arm64',
+      backends: ['apple_virtualization_framework'],
+      smoke_test_ok: true,
+      smoke_test_output: 'sandbox-ok',
+    };
   },
 
   async adaptSkillPreview(skill: SkillScript, instruction: string): Promise<SkillScript> {

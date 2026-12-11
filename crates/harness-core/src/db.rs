@@ -202,6 +202,7 @@ impl Database {
         if self.list_model_paths()?.is_empty() {
             if let Some(home) = dirs::home_dir() {
                 let candidates = [
+                    home.join(".lmstudio/models"),
                     home.join(".cache/lm-studio/models"),
                     home.join(".cache/huggingface/hub"),
                     home.join("Models"),

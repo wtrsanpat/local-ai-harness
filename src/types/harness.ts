@@ -164,3 +164,11 @@ export interface PiStatus {
   binary_path: string | null;
   version: string | null;
 }
+
+export interface VmHealthReport {
+  hypervisor_supported: boolean;
+  arch: string;
+  backends: string[];
+  smoke_test_ok: boolean;
+  smoke_test_output: string;
+}

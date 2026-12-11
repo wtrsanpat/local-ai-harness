@@ -148,4 +148,52 @@ impl SandboxManager {
     pub async fn list_leases(&self) -> Vec<SandboxLease> {
         self.leases.read().await.values().cloned().collect()
     }
+
+    pub async fn check_health(&self, workspace_mount: &str) -> VmHealthReport {
+        let backends = Self::detect_backends().await;
+        let hv_supported = if cfg!(target_os = "macos") {
+            Command::new("sysctl")
+                .args(["-n", "kern.hv_support"])
+                .output()
+                .await
+                .map(|o| String::from_utf8_lossy(&o.stdout).trim() == "1")
+                .unwrap_or(false)
+        } else {
+            false
+        };
+
+        let arch = Command::new("uname")
+            .arg("-m")
+            .output()
+            .await
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_else(|_| "unknown".to_string());
+
+        let smoke = self
+            .exec_in_workspace(workspace_mount, "echo sandbox-ok")
+            .await;
+
+        let (smoke_ok, smoke_msg) = match smoke {
+            Ok(r) if r.exit_code == 0 => (true, r.stdout.trim().to_string()),
+            Ok(r) => (false, format!("exit {}: {}", r.exit_code, r.stderr)),
+            Err(e) => (false, e),
+        };
+
+        VmHealthReport {
+            hypervisor_supported: hv_supported,
+            arch,
+            backends,
+            smoke_test_ok: smoke_ok,
+            smoke_test_output: smoke_msg,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VmHealthReport {
+    pub hypervisor_supported: bool,
+    pub arch: String,
+    pub backends: Vec<String>,
+    pub smoke_test_ok: bool,
+    pub smoke_test_output: String,
 }

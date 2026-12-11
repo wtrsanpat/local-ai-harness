@@ -179,8 +179,12 @@ pub fn discover_models(db: &Database) -> Vec<DiscoveredModel> {
         scan_directory(&root, db, &mut discovered, &mut seen_ids);
     }
 
-    // Also scan ~/.ollama/models/manifests if present on disk even when Ollama daemon is stopped
+    // Also scan ~/.lmstudio/models (LM Studio & Bionic) even if DB was created earlier
     if let Some(home) = dirs::home_dir() {
+        let lmstudio_models = home.join(".lmstudio/models");
+        if lmstudio_models.is_dir() {
+            scan_directory(&lmstudio_models, db, &mut discovered, &mut seen_ids);
+        }
         let ollama_manifests = home.join(".ollama/models/manifests/registry.ollama.ai/library");
         if ollama_manifests.is_dir() {
             scan_ollama_manifests(&ollama_manifests, db, &mut discovered, &mut seen_ids);

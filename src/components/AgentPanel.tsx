@@ -1,26 +1,28 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Box,
   Cpu,
-  ExternalLink,
   FolderOpen,
   Globe,
   HardDrive,
   Laptop,
   Play,
   Power,
+  RefreshCw,
   RotateCw,
+  Search,
   Sparkles,
   Terminal,
   X,
 } from 'lucide-react';
-import { backend } from '../lib/backend';
+import { backend, isTauriRuntime } from '../lib/backend';
 import type {
   Project,
   SandboxExecResult,
   SandboxLease,
   SkillScript,
+  VmHealthReport,
 } from '../types/harness';
 
 export type WorkMode = 'auto' | 'private_desktop' | 'this_mac' | 'browser' | 'off';
@@ -34,6 +36,7 @@ interface AgentPanelProps {
   workMode: WorkMode;
   onChangeWorkMode: (mode: WorkMode) => void;
   project: Project | null;
+  settingsOpen?: boolean;
 }
 
 const SAMPLE_SKILL: SkillScript = {
@@ -48,6 +51,19 @@ const SAMPLE_SKILL: SkillScript = {
   adaptation_history: [],
 };
 
+/** Converts plain search words into a Google search URL, or normalizes domains into https:// URLs. */
+function toSmartUrl(raw: string): string {
+  const t = raw.trim();
+  if (!t) return 'https://www.google.com';
+  if (t.startsWith('http://') || t.startsWith('https://')) return t;
+  const looksLikeDomain =
+    !t.includes(' ') && (t.includes('.') || t.startsWith('localhost'));
+  if (looksLikeDomain) {
+    return t.startsWith('localhost') ? `http://${t}` : `https://${t}`;
+  }
+  return `https://www.google.com/search?q=${encodeURIComponent(t)}`;
+}
+
 export const AgentPanel: React.FC<AgentPanelProps> = ({
   open,
   onClose,
@@ -56,12 +72,16 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
   workMode,
   onChangeWorkMode,
   project,
+  settingsOpen = false,
 }) => {
   const [lease, setLease] = useState<SandboxLease | null>(null);
-  const [urlInput, setUrlInput] = useState('https://news.ycombinator.com');
-  const [activeUrl, setActiveUrl] = useState('https://news.ycombinator.com');
+  const [vmHealth, setVmHealth] = useState<VmHealthReport | null>(null);
+  const [checkingVm, setCheckingVm] = useState(false);
+
+  const [urlInput, setUrlInput] = useState('https://www.google.com');
+  const [activeUrl, setActiveUrl] = useState('https://www.google.com');
   const [iframeKey, setIframeKey] = useState(0);
-  const [windowNote, setWindowNote] = useState<string | null>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
 
   const [cmdInput, setCmdInput] = useState('ls -la');
   const [cmdLog, setCmdLog] = useState<
@@ -73,33 +93,69 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
     'Move cursor down 3cm / ~115px and repeat 5 times',
   );
 
+  const runVmCheck = async () => {
+    setCheckingVm(true);
+    try {
+      const report = await backend.checkVmHealth(project?.root_path ?? '~');
+      setVmHealth(report);
+    } finally {
+      setCheckingVm(false);
+    }
+  };
+
   useEffect(() => {
     if (!project || !open) return;
     void backend.ensureProjectSandbox(project.id, project.root_path).then(setLease);
+    void runVmCheck();
   }, [project, open]);
+
+  // Mount or hide the native child WKWebView directly inside the Browser tab's viewport box
+  useEffect(() => {
+    const syncEmbeddedBrowser = async () => {
+      if (!open || activeTab !== 'browser' || settingsOpen) {
+        await backend.hideEmbeddedBrowser();
+        return;
+      }
+      if (!isTauriRuntime() || !viewportRef.current) return;
+      const rect = viewportRef.current.getBoundingClientRect();
+      if (rect.width > 50 && rect.height > 50) {
+        await backend.mountEmbeddedBrowser(
+          activeUrl,
+          rect.left,
+          rect.top,
+          rect.width,
+          rect.height,
+        );
+      }
+    };
+
+    const timer = setTimeout(() => {
+      void syncEmbeddedBrowser();
+    }, 60);
+
+    const onResize = () => void syncEmbeddedBrowser();
+    window.addEventListener('resize', onResize);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [open, activeTab, activeUrl, settingsOpen]);
+
+  // Hide embedded webview on unmount
+  useEffect(() => {
+    return () => {
+      void backend.hideEmbeddedBrowser();
+    };
+  }, []);
 
   if (!open) return null;
 
-  const normalizeUrl = (raw: string) => {
-    const t = raw.trim();
-    return t.startsWith('http://') || t.startsWith('https://') ? t : `https://${t}`;
-  };
-
   const handleNavigate = (e: React.FormEvent) => {
     e.preventDefault();
-    const target = normalizeUrl(urlInput);
+    const target = toSmartUrl(urlInput);
     setUrlInput(target);
     setActiveUrl(target);
     setIframeKey((k) => k + 1);
-  };
-
-  const handleOpenIsolatedWindow = async () => {
-    try {
-      const msg = await backend.openIsolatedBrowserWindow(normalizeUrl(urlInput));
-      setWindowNote(msg);
-    } catch (err) {
-      setWindowNote(String(err));
-    }
   };
 
   const handleRunCmd = async (e: React.FormEvent) => {
@@ -126,7 +182,7 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
       'Runs all commands and browser sessions inside an isolated Apple Virtualization.framework Linux microVM.',
     this_mac:
       'Controls apps on this Mac via AXUIElement & CGEvent, gated by the Permission Review Sub-Agent.',
-    browser: 'Uses the built-in isolated WebKit/Chromium browser for web tasks.',
+    browser: 'Uses the built-in native WebKit browser right inside this panel.',
     off: 'Chat-only mode. No VM, browser, or host computer actions will be executed.',
   };
 
@@ -149,19 +205,19 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
   ];
 
   return (
-    <aside className="animate-message-in flex h-full w-[420px] shrink-0 flex-col border-l border-white/[0.07] bg-[#0a0a0a]">
+    <aside className="animate-message-in flex h-full w-[440px] shrink-0 flex-col border-l border-white/[0.08] bg-[#0a0a0a]">
       {/* OpenMausBot-style Top Segmented Pill Bar */}
-      <div className="flex h-12 items-center justify-between border-b border-white/[0.06] px-3">
+      <div className="flex h-12 items-center justify-between border-b border-white/[0.07] px-3">
         <div className="w-6" />
-        <div className="flex items-center gap-0.5 rounded-full border border-white/[0.07] bg-[#141414] p-0.5">
+        <div className="flex items-center gap-0.5 rounded-full border border-white/[0.08] bg-[#141414] p-0.5">
           {(['screen', 'browser', 'data', 'files'] as DrawerTab[]).map((t) => (
             <button
               key={t}
               onClick={() => onChangeTab(t)}
               className={`rounded-full px-3 py-1 text-[12px] font-medium capitalize transition-all ${
                 activeTab === t
-                  ? 'bg-white/[0.12] text-white shadow-sm'
-                  : 'text-zinc-400 hover:text-zinc-200'
+                  ? 'bg-white text-black shadow-sm'
+                  : 'text-zinc-400 hover:text-white'
               }`}
             >
               {t}
@@ -170,7 +226,7 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
         </div>
         <button
           onClick={onClose}
-          className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
+          className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-white/[0.08] hover:text-white"
           title="Close panel"
         >
           <X className="h-4 w-4" />
@@ -178,49 +234,56 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
       </div>
 
       {/* Tab Body */}
-      <div className="flex-1 overflow-y-auto p-4">
+      <div className="flex flex-1 flex-col overflow-y-auto p-4">
         {activeTab === 'screen' && (
           <div className="space-y-5">
-            {/* Screen / VM Preview Card */}
+            {/* Screen / VM Preview & Live Health Check */}
             <div>
               <div className="mb-2 flex items-center justify-between text-xs">
-                <span className="font-medium text-zinc-200">MausForge&apos;s screen</span>
-                <span className="text-zinc-500">
-                  {workMode === 'private_desktop'
-                    ? 'private microVM'
-                    : workMode === 'browser'
-                      ? 'built-in browser'
-                      : workMode === 'off'
-                        ? 'disconnected'
-                        : 'this computer'}
-                </span>
+                <span className="font-medium text-white">MausForge&apos;s screen &amp; VM</span>
+                <button
+                  onClick={() => void runVmCheck()}
+                  className="flex items-center gap-1 rounded-md bg-white/[0.08] px-2 py-0.5 text-[11px] text-zinc-200 hover:bg-white/[0.15]"
+                >
+                  <RefreshCw className={`h-3 w-3 ${checkingVm ? 'animate-spin' : ''}`} />
+                  Check VM
+                </button>
               </div>
-              <div className="flex aspect-video flex-col items-center justify-center rounded-2xl border border-white/[0.08] bg-[#050505] p-4 text-center">
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-white/[0.1] bg-[#050505] p-5 text-center">
                 <Cpu className="h-7 w-7 text-white" />
-                <div className="mt-2 text-xs font-medium text-zinc-200">
-                  {lease
-                    ? `${lease.vm_name} (${lease.backend})`
-                    : 'Apple Virtualization.framework Ready'}
+                <div className="mt-2 text-xs font-medium text-white">
+                  {vmHealth
+                    ? vmHealth.hypervisor_supported
+                      ? `Apple Hypervisor Active (${vmHealth.arch})`
+                      : `Workspace Sandbox (${vmHealth.arch})`
+                    : 'Checking macOS VM...'}
                 </div>
-                <div className="mt-1 text-[11px] text-zinc-500">
-                  {workMode === 'browser'
-                    ? 'Switch to Browser tab to view live viewport'
-                    : 'Screen & AXUIElement stream activates on task run'}
-                </div>
-                {workMode === 'browser' && (
-                  <button
-                    onClick={() => onChangeTab('browser')}
-                    className="mt-3 rounded-lg bg-white/15 px-3 py-1 text-[11px] font-medium text-white ring-1 ring-white/25 hover:bg-white text-black/30"
-                  >
-                    Open Browser Tab
-                  </button>
+                {vmHealth && (
+                  <div className="mt-2 space-y-1 text-[11px] text-zinc-400">
+                    <div>
+                      Smoke Test:{' '}
+                      <span className="font-mono text-white">
+                        {vmHealth.smoke_test_ok ? 'PASSED' : 'FAILED'} ({vmHealth.smoke_test_output})
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap justify-center gap-1 pt-1">
+                      {vmHealth.backends.map((b) => (
+                        <span
+                          key={b}
+                          className="rounded bg-white/[0.08] px-1.5 py-0.5 font-mono text-[10px] text-zinc-300"
+                        >
+                          {b}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
             </div>
 
-            {/* "Where MausForge works" 3x2 Grid (matching OpenMausBot) */}
+            {/* "Where MausForge works" 3x2 Grid */}
             <div>
-              <div className="mb-2.5 text-xs font-semibold text-zinc-200">
+              <div className="mb-2.5 text-xs font-semibold text-white">
                 Where MausForge works
               </div>
               <div className="grid grid-cols-3 gap-2">
@@ -235,16 +298,16 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
                       }}
                       className={`flex flex-col items-center justify-center gap-1.5 rounded-xl border px-2 py-3 text-center transition-all ${
                         selected
-                          ? 'border-white/60 bg-white/10 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.3)]'
-                          : 'border-white/[0.07] bg-[#141414] text-zinc-300 hover:border-white/[0.14] hover:bg-[#1c1c1c]'
+                          ? 'border-white bg-white text-black'
+                          : 'border-white/[0.08] bg-[#141414] text-zinc-300 hover:border-white/25 hover:bg-[#1c1c1c]'
                       }`}
                     >
-                      <span className={selected ? 'text-white' : 'text-zinc-400'}>
-                        {opt.icon}
-                      </span>
+                      <span>{opt.icon}</span>
                       <span className="text-[11px] font-medium leading-tight">{opt.label}</span>
                       {opt.sub && (
-                        <span className="text-[9px] text-zinc-500">{opt.sub}</span>
+                        <span className={`text-[9px] ${selected ? 'text-zinc-700' : 'text-zinc-500'}`}>
+                          {opt.sub}
+                        </span>
                       )}
                     </button>
                   );
@@ -264,51 +327,55 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
                 type="button"
                 onClick={() => setIframeKey((k) => k + 1)}
                 className="rounded-lg bg-[#141414] p-1.5 text-zinc-400 hover:text-white"
+                title="Reload"
               >
                 <RotateCw className="h-3.5 w-3.5" />
               </button>
-              <input
-                type="text"
-                value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
-                className="flex-1 rounded-lg bg-[#141414] px-2.5 py-1.5 text-xs text-zinc-100 ring-1 ring-white/[0.08] outline-none focus:ring-white/40"
-              />
+              <div className="flex flex-1 items-center gap-1.5 rounded-lg bg-[#141414] px-2.5 py-1.5 ring-1 ring-white/[0.1] focus-within:ring-white/40">
+                <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                <input
+                  type="text"
+                  value={urlInput}
+                  onChange={(e) => setUrlInput(e.target.value)}
+                  placeholder="Search Google or enter URL..."
+                  className="w-full bg-transparent text-xs text-white placeholder-zinc-500 outline-none"
+                />
+              </div>
               <button
                 type="submit"
-                className="rounded-lg bg-[#141414] p-1.5 text-zinc-200 hover:bg-white/[0.1]"
+                className="rounded-lg bg-white p-1.5 text-black hover:bg-zinc-200"
+                title="Search / Go"
               >
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
-              <button
-                type="button"
-                onClick={handleOpenIsolatedWindow}
-                className="flex items-center gap-1 rounded-lg bg-white text-black px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-zinc-200"
-                title="Open native incognito WebKit window"
-              >
-                <ExternalLink className="h-3 w-3" />
-                Pop out
-              </button>
             </form>
-            {windowNote && (
-              <div className="rounded-lg bg-white/[0.07] px-2.5 py-1 text-[11px] text-zinc-200">
-                {windowNote}
-              </div>
-            )}
-            <div className="flex-1 overflow-hidden rounded-xl border border-white/[0.08] bg-white">
-              <iframe
-                key={iframeKey}
-                src={activeUrl}
-                title="MausForge Built-in Browser"
-                sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-                className="h-full min-h-[420px] w-full border-0"
-              />
+
+            {/* Native WKWebView child mounts directly over this exact container */}
+            <div
+              ref={viewportRef}
+              className="relative flex-1 overflow-hidden rounded-xl border border-white/[0.1] bg-[#050505]"
+            >
+              {!isTauriRuntime() && (
+                <iframe
+                  key={iframeKey}
+                  src={activeUrl}
+                  title="MausForge Built-in Browser"
+                  sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
+                  className="h-full min-h-[420px] w-full border-0 bg-white"
+                />
+              )}
+              {isTauriRuntime() && (
+                <div className="flex h-full min-h-[420px] items-center justify-center text-xs text-zinc-500">
+                  Loading native WebKit browser...
+                </div>
+              )}
             </div>
           </div>
         )}
 
         {activeTab === 'data' && (
           <div className="space-y-4">
-            <div className="text-xs font-semibold text-zinc-200">
+            <div className="text-xs font-semibold text-white">
               /learn Skill &amp; Spatial Adaptation
             </div>
             <form onSubmit={handleAdapt} className="space-y-2">
@@ -316,16 +383,16 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
                 rows={2}
                 value={adaptPrompt}
                 onChange={(e) => setAdaptPrompt(e.target.value)}
-                className="w-full rounded-xl bg-[#141414] p-2.5 text-xs text-zinc-100 ring-1 ring-white/[0.08] outline-none focus:ring-white/40"
+                className="w-full rounded-xl bg-[#141414] p-2.5 text-xs text-white ring-1 ring-white/[0.1] outline-none focus:ring-white/40"
               />
               <button
                 type="submit"
-                className="w-full rounded-xl bg-white text-black py-1.5 text-xs font-medium text-white hover:bg-zinc-200"
+                className="w-full rounded-xl bg-white py-1.5 text-xs font-medium text-black hover:bg-zinc-200"
               >
                 Apply NL Adaptation
               </button>
             </form>
-            <pre className="max-h-72 overflow-auto rounded-xl border border-white/[0.07] bg-[#050505] p-3 font-mono text-[11px] text-zinc-200">
+            <pre className="max-h-72 overflow-auto rounded-xl border border-white/[0.08] bg-[#050505] p-3 font-mono text-[11px] text-zinc-200">
               {JSON.stringify(skill, null, 2)}
             </pre>
           </div>
@@ -333,8 +400,8 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
 
         {activeTab === 'files' && (
           <div className="flex h-full flex-col gap-3">
-            <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-[#141414] px-3 py-2 text-xs">
-              <span className="flex items-center gap-2 text-zinc-300">
+            <div className="flex items-center justify-between rounded-xl border border-white/[0.08] bg-[#141414] px-3 py-2 text-xs">
+              <span className="flex items-center gap-2 text-zinc-200">
                 <FolderOpen className="h-3.5 w-3.5 text-white" />
                 {project?.root_path ?? '~/Projects'}
               </span>
@@ -345,18 +412,18 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
             </div>
 
             <form onSubmit={handleRunCmd} className="flex gap-1.5">
-              <div className="flex flex-1 items-center gap-1.5 rounded-xl bg-[#141414] px-2.5 py-1.5 ring-1 ring-white/[0.08]">
+              <div className="flex flex-1 items-center gap-1.5 rounded-xl bg-[#141414] px-2.5 py-1.5 ring-1 ring-white/[0.1]">
                 <Terminal className="h-3.5 w-3.5 text-white" />
                 <input
                   type="text"
                   value={cmdInput}
                   onChange={(e) => setCmdInput(e.target.value)}
-                  className="w-full bg-transparent font-mono text-xs text-zinc-100 outline-none"
+                  className="w-full bg-transparent font-mono text-xs text-white outline-none"
                 />
               </div>
               <button
                 type="submit"
-                className="flex items-center gap-1 rounded-xl bg-white text-black px-3 py-1.5 text-xs font-medium text-white hover:bg-white"
+                className="flex items-center gap-1 rounded-xl bg-white px-3 py-1.5 text-xs font-medium text-black hover:bg-zinc-200"
               >
                 <Play className="h-3 w-3" />
                 Run
@@ -367,15 +434,15 @@ export const AgentPanel: React.FC<AgentPanelProps> = ({
               {cmdLog.map((item, i) => (
                 <div
                   key={i}
-                  className="rounded-xl border border-white/[0.07] bg-[#050505] p-2.5"
+                  className="rounded-xl border border-white/[0.08] bg-[#050505] p-2.5"
                 >
                   <div className="text-white">$ {item.cmd}</div>
-                  {item.err && <div className="mt-1 text-zinc-300">{item.err}</div>}
+                  {item.err && <div className="mt-1 text-zinc-400">{item.err}</div>}
                   {item.res?.stdout && (
                     <pre className="mt-1 whitespace-pre-wrap text-zinc-300">{item.res.stdout}</pre>
                   )}
                   {item.res?.stderr && (
-                    <pre className="mt-1 whitespace-pre-wrap text-zinc-300">{item.res.stderr}</pre>
+                    <pre className="mt-1 whitespace-pre-wrap text-zinc-400">{item.res.stderr}</pre>
                   )}
                 </div>
               ))}

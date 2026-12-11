@@ -1,7 +1,10 @@
 use serde::Serialize;
 use std::collections::HashSet;
 use std::sync::Arc;
-use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    webview::WebviewBuilder, AppHandle, LogicalPosition, LogicalSize, Manager, State, WebviewUrl,
+    WebviewWindowBuilder,
+};
 
 use harness_core::api_server::{start_local_api_server, LocalApiInfo};
 use harness_core::db::{
@@ -12,7 +15,7 @@ use harness_core::models::{
 };
 use harness_core::plugins::PluginManifest;
 use harness_core::runtime::{ActiveRuntimeStatus, ChatCompletionInput, PiStatus, QueuedPrompt};
-use harness_core::sandbox::{SandboxExecResult, SandboxLease};
+use harness_core::sandbox::{SandboxExecResult, SandboxLease, VmHealthReport};
 use harness_core::skills::{adapt_skill_nl, compile_demonstration, RecordedEvent, SkillScript};
 use harness_core::slm_router::{IntentRoutingResult, PermissionDecision, PermissionReviewResult};
 use harness_core::HarnessState;
@@ -378,6 +381,59 @@ async fn open_isolated_browser_window(app: AppHandle, url: String) -> Result<Str
 }
 
 #[tauri::command]
+async fn mount_embedded_browser(
+    app: AppHandle,
+    url: String,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> Result<String, String> {
+    let parsed: tauri::Url = url
+        .parse()
+        .map_err(|e| format!("Invalid URL '{}': {}", url, e))?;
+
+    if let Some(existing) = app.get_webview("embedded-browser") {
+        let _ = existing.set_position(LogicalPosition::new(x, y));
+        let _ = existing.set_size(LogicalSize::new(width.max(100.0), height.max(100.0)));
+        let _ = existing.navigate(parsed);
+        let _ = existing.show();
+        return Ok("Updated embedded browser".to_string());
+    }
+
+    let window = app
+        .get_window("main")
+        .ok_or_else(|| "Main window not found".to_string())?;
+
+    let builder = WebviewBuilder::new("embedded-browser", WebviewUrl::External(parsed));
+    window
+        .add_child(
+            builder,
+            LogicalPosition::new(x, y),
+            LogicalSize::new(width.max(100.0), height.max(100.0)),
+        )
+        .map_err(|e| format!("Failed to mount embedded browser: {}", e))?;
+
+    Ok("Mounted embedded browser".to_string())
+}
+
+#[tauri::command]
+async fn hide_embedded_browser(app: AppHandle) -> Result<(), String> {
+    if let Some(existing) = app.get_webview("embedded-browser") {
+        let _ = existing.hide();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn check_vm_health(
+    state: State<'_, AppState>,
+    workspace_mount: String,
+) -> Result<VmHealthReport, String> {
+    Ok(state.sandbox.check_health(&workspace_mount).await)
+}
+
+#[tauri::command]
 fn compile_and_save_skill(
     state: State<'_, AppState>,
     name: String,
@@ -483,6 +539,9 @@ pub fn run() {
             review_permission,
             run_sandbox_command,
             open_isolated_browser_window,
+            mount_embedded_browser,
+            hide_embedded_browser,
+            check_vm_health,
             compile_and_save_skill,
             adapt_saved_skill,
             list_plugins,
