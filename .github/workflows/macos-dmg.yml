@@ -51,3 +51,11 @@ jobs:
           path: |
             src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
             src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app
+
+      - name: Publish DMG to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0-latest
+          name: MausForge v0.1.0 (macOS Apple Silicon)
+          files: src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
+          make_latest: true
