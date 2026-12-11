@@ -1,19 +1,29 @@
+use serde::Serialize;
+use std::collections::HashSet;
 use std::sync::Arc;
-use tauri::State;
+use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 use harness_core::api_server::{start_local_api_server, LocalApiInfo};
 use harness_core::db::{
     generate_api_key, ChatMessage, Conversation, HarnessSettings, ModelPathConfig, Project,
 };
-use harness_core::models::{discover_models, DiscoveredModel};
+use harness_core::models::{
+    discover_models, probe_live_runtimes, DetectedRuntime, DiscoveredModel,
+};
 use harness_core::plugins::PluginManifest;
-use harness_core::runtime::{ActiveRuntimeStatus, QueuedPrompt};
-use harness_core::sandbox::SandboxLease;
+use harness_core::runtime::{ActiveRuntimeStatus, ChatCompletionInput, QueuedPrompt};
+use harness_core::sandbox::{SandboxExecResult, SandboxLease};
 use harness_core::skills::{adapt_skill_nl, compile_demonstration, RecordedEvent, SkillScript};
-use harness_core::slm_router::{IntentRoutingResult, PermissionReviewResult};
+use harness_core::slm_router::{IntentRoutingResult, PermissionDecision, PermissionReviewResult};
 use harness_core::HarnessState;
 
 type AppState = Arc<HarnessState>;
+
+#[derive(Serialize)]
+struct DiscoverySnapshot {
+    runtimes: Vec<DetectedRuntime>,
+    models: Vec<DiscoveredModel>,
+}
 
 #[tauri::command]
 fn list_projects(state: State<'_, AppState>) -> Result<Vec<Project>, String> {
@@ -95,6 +105,30 @@ fn add_model_path(state: State<'_, AppState>, path: String) -> Result<ModelPathC
 #[tauri::command]
 fn remove_model_path(state: State<'_, AppState>, id: String) -> Result<(), String> {
     state.db.remove_model_path(&id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn detect_local_ai(state: State<'_, AppState>) -> Result<DiscoverySnapshot, String> {
+    let (runtimes, live_models) = probe_live_runtimes(&state.db).await;
+    let disk_models = discover_models(&state.db);
+
+    let mut seen = HashSet::new();
+    let mut merged = Vec::new();
+    for m in live_models {
+        if seen.insert(m.id.clone()) {
+            merged.push(m);
+        }
+    }
+    for m in disk_models {
+        if seen.insert(m.id.clone()) {
+            merged.push(m);
+        }
+    }
+
+    Ok(DiscoverySnapshot {
+        runtimes,
+        models: merged,
+    })
 }
 
 #[tauri::command]
@@ -186,12 +220,27 @@ async fn start_model_worker(
     state: State<'_, AppState>,
     model_id: String,
 ) -> Result<ActiveRuntimeStatus, String> {
-    let models = discover_models(&state.db);
-    let model = models
+    let (_, live_models) = probe_live_runtimes(&state.db).await;
+    let disk_models = discover_models(&state.db);
+    let model = live_models
         .into_iter()
+        .chain(disk_models.into_iter())
         .find(|m| m.id == model_id)
-        .ok_or_else(|| format!("Model '{}' not found in configured paths", model_id))?;
+        .ok_or_else(|| format!("Model '{}' not found on this Mac", model_id))?;
     state.runtime.start_model(&model, 11437).await
+}
+
+#[tauri::command]
+async fn chat_with_model(
+    state: State<'_, AppState>,
+    endpoint_url: String,
+    model_name: String,
+    messages: Vec<ChatCompletionInput>,
+) -> Result<String, String> {
+    state
+        .runtime
+        .complete_chat(&endpoint_url, &model_name, messages)
+        .await
 }
 
 #[tauri::command]
@@ -237,6 +286,51 @@ async fn review_permission(
         .slm_router
         .review_permission(&tool_name, &payload, is_host_os)
         .await)
+}
+
+#[tauri::command]
+async fn run_sandbox_command(
+    state: State<'_, AppState>,
+    workspace_mount: String,
+    command: String,
+    force_approved: bool,
+) -> Result<SandboxExecResult, String> {
+    let review = state
+        .slm_router
+        .review_permission("sandbox_shell", &command, false)
+        .await;
+    if review.decision == PermissionDecision::Deny {
+        return Err(review.rationale);
+    }
+    if review.decision == PermissionDecision::RequireApproval && !force_approved {
+        return Err(format!("APPROVAL_REQUIRED: {}", review.rationale));
+    }
+    state
+        .sandbox
+        .exec_in_workspace(&workspace_mount, &command)
+        .await
+}
+
+#[tauri::command]
+async fn open_isolated_browser_window(app: AppHandle, url: String) -> Result<String, String> {
+    let parsed: tauri::Url = url
+        .parse()
+        .map_err(|e| format!("Invalid URL '{}': {}", url, e))?;
+
+    if let Some(existing) = app.get_webview_window("isolated-browser") {
+        let _ = existing.navigate(parsed);
+        let _ = existing.set_focus();
+        return Ok("Navigated existing isolated browser window".to_string());
+    }
+
+    WebviewWindowBuilder::new(&app, "isolated-browser", WebviewUrl::External(parsed))
+        .title("MausForge — Isolated Browser")
+        .inner_size(1100.0, 760.0)
+        .incognito(true)
+        .build()
+        .map_err(|e| format!("Failed to open isolated browser window: {}", e))?;
+
+    Ok("Opened isolated WebKit browser window".to_string())
 }
 
 #[tauri::command]
@@ -327,6 +421,7 @@ pub fn run() {
             list_model_paths,
             add_model_path,
             remove_model_path,
+            detect_local_ai,
             scan_models,
             toggle_model,
             get_settings,
@@ -334,10 +429,13 @@ pub fn run() {
             toggle_local_api,
             runtime_status,
             start_model_worker,
+            chat_with_model,
             enqueue_prompt,
             push_steering,
             route_intent,
             review_permission,
+            run_sandbox_command,
+            open_isolated_browser_window,
             compile_and_save_skill,
             adapt_saved_skill,
             list_plugins,

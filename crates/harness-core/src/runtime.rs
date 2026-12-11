@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
 use std::process::Stdio;
+use std::time::Duration;
 use tokio::process::{Child, Command};
 use tokio::sync::RwLock;
 
@@ -22,8 +24,14 @@ pub struct ActiveRuntimeStatus {
     pub pid: Option<u32>,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatCompletionInput {
+    pub role: String,
+    pub content: String,
+}
+
 /// Manages embedded llama-server (Metal GGUF) and mlx_lm.server (Apple Silicon MLX) workers,
-/// plus per-conversation message queues and live mid-stream steering buffers.
+/// real OpenAI-compatible inference calls, prompt queues, and live steering buffers.
 pub struct RuntimeSupervisor {
     worker: RwLock<Option<ManagedWorker>>,
     queues: RwLock<HashMap<String, VecDeque<QueuedPrompt>>>,
@@ -73,9 +81,22 @@ impl RuntimeSupervisor {
         }
     }
 
-    /// Launches either `llama-server` (for GGUF on Metal) or `mlx_lm.server` (for MLX on Apple Silicon).
+    /// Launches either `llama-server` (GGUF on Metal) or `mlx_lm.server` (MLX on Apple Silicon).
     pub async fn start_model(&self, model: &DiscoveredModel, port: u16) -> Result<ActiveRuntimeStatus, String> {
         self.stop_model().await;
+
+        // If the model is already served by a live external local runtime (e.g. Ollama / LM Studio), bind directly
+        if let Some(endpoint) = &model.endpoint_url {
+            if model.live {
+                return Ok(ActiveRuntimeStatus {
+                    running: true,
+                    engine: model.runtime_hint.clone(),
+                    model_id: Some(model.id.clone()),
+                    endpoint_url: endpoint.clone(),
+                    pid: None,
+                });
+            }
+        }
 
         let (engine, mut cmd) = match model.format {
             ModelFormat::Gguf => {
@@ -103,6 +124,18 @@ impl RuntimeSupervisor {
                     &port.to_string(),
                 ]);
                 ("mlx-lm".to_string(), c)
+            }
+            ModelFormat::Ollama | ModelFormat::RemoteLocal => {
+                return Ok(ActiveRuntimeStatus {
+                    running: true,
+                    engine: model.runtime_hint.clone(),
+                    model_id: Some(model.id.clone()),
+                    endpoint_url: model
+                        .endpoint_url
+                        .clone()
+                        .unwrap_or_else(|| "http://127.0.0.1:11434/v1".to_string()),
+                    pid: None,
+                });
             }
         };
 
@@ -137,7 +170,52 @@ impl RuntimeSupervisor {
         }
     }
 
-    // --- Message Queue (allows queuing follow-up prompts while generating) ---
+    /// Sends a real chat completion request to the active local runtime (Ollama, LM Studio, MLX, llama.cpp).
+    pub async fn complete_chat(
+        &self,
+        endpoint_url: &str,
+        model_name: &str,
+        messages: Vec<ChatCompletionInput>,
+    ) -> Result<String, String> {
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(120))
+            .build()
+            .map_err(|e| e.to_string())?;
+
+        // Strip runtime prefix like "ollama/" or "lmstudio/" if present
+        let clean_model = model_name
+            .split_once('/')
+            .map(|(_, rest)| rest)
+            .unwrap_or(model_name);
+
+        let url = format!("{}/chat/completions", endpoint_url.trim_end_matches('/'));
+        let payload = json!({
+            "model": clean_model,
+            "messages": messages,
+            "stream": false
+        });
+
+        let resp = client
+            .post(&url)
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| format!("Could not reach local AI at {}: {}", url, e))?;
+
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let err_text = resp.text().await.unwrap_or_default();
+            return Err(format!("Local AI returned {}: {}", status, err_text));
+        }
+
+        let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+        let text = body["choices"][0]["message"]["content"]
+            .as_str()
+            .ok_or_else(|| "Unexpected response format from local AI runtime".to_string())?;
+        Ok(text.to_string())
+    }
+
+    // --- Message Queue ---
 
     pub async fn enqueue_prompt(&self, conversation_id: &str, content: String) -> QueuedPrompt {
         let item = QueuedPrompt {
@@ -164,7 +242,7 @@ impl RuntimeSupervisor {
             .unwrap_or_default()
     }
 
-    // --- Live Steering (inject mid-generation course corrections without losing progress) ---
+    // --- Live Steering ---
 
     pub async fn push_steering(&self, conversation_id: &str, instruction: String) -> Vec<String> {
         let mut map = self.steering_buffers.write().await;

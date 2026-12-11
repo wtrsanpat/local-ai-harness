@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use walkdir::WalkDir;
 
 use crate::db::Database;
@@ -11,6 +13,8 @@ pub enum ModelFormat {
     Gguf,
     Mlx,
     Safetensors,
+    Ollama,
+    RemoteLocal,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -20,12 +24,144 @@ pub struct DiscoveredModel {
     pub path: String,
     pub format: ModelFormat,
     pub runtime_hint: String,
+    pub endpoint_url: Option<String>,
     pub size_bytes: u64,
     pub quantization: Option<String>,
     pub enabled: bool,
+    pub live: bool,
 }
 
-/// Scans multiple user-configured directories for local GGUF, MLX, and Safetensors models.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DetectedRuntime {
+    pub name: String,
+    pub kind: String, // "ollama" | "lmstudio" | "mlx" | "llamacpp"
+    pub endpoint_url: String,
+    pub running: bool,
+    pub model_count: usize,
+}
+
+/// Probes common macOS local AI runtimes (Ollama, LM Studio, MLX-LM, llama.cpp)
+/// and returns live status + discovered models.
+pub async fn probe_live_runtimes(db: &Database) -> (Vec<DetectedRuntime>, Vec<DiscoveredModel>) {
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_millis(650))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new());
+
+    let mut runtimes = Vec::new();
+    let mut live_models = Vec::new();
+
+    // 1. Probe Ollama (default 127.0.0.1:11434)
+    let ollama_url = "http://127.0.0.1:11434";
+    match client.get(format!("{}/api/tags", ollama_url)).send().await {
+        Ok(resp) if resp.status().is_success() => {
+            let mut count = 0;
+            if let Ok(json) = resp.json::<Value>().await {
+                if let Some(arr) = json.get("models").and_then(|v| v.as_array()) {
+                    for item in arr {
+                        if let Some(name) = item.get("name").and_then(|v| v.as_str()) {
+                            let id = format!("ollama/{}", name);
+                            let size = item.get("size").and_then(|v| v.as_u64()).unwrap_or(0);
+                            let quant = item
+                                .get("details")
+                                .and_then(|d| d.get("quantization_level"))
+                                .and_then(|q| q.as_str())
+                                .map(|s| s.to_string());
+                            let enabled = db.get_model_enabled(&id).unwrap_or(true);
+                            live_models.push(DiscoveredModel {
+                                id,
+                                name: name.to_string(),
+                                path: format!("{}/v1", ollama_url),
+                                format: ModelFormat::Ollama,
+                                runtime_hint: "ollama".to_string(),
+                                endpoint_url: Some(format!("{}/v1", ollama_url)),
+                                size_bytes: size,
+                                quantization: quant,
+                                enabled,
+                                live: true,
+                            });
+                            count += 1;
+                        }
+                    }
+                }
+            }
+            runtimes.push(DetectedRuntime {
+                name: "Ollama".to_string(),
+                kind: "ollama".to_string(),
+                endpoint_url: format!("{}/v1", ollama_url),
+                running: true,
+                model_count: count,
+            });
+        }
+        _ => {
+            runtimes.push(DetectedRuntime {
+                name: "Ollama".to_string(),
+                kind: "ollama".to_string(),
+                endpoint_url: format!("{}/v1", ollama_url),
+                running: false,
+                model_count: 0,
+            });
+        }
+    }
+
+    // 2. Probe OpenAI-compatible local servers (LM Studio :1234, MLX-LM :8080, llama-server :11437/:8081)
+    let openai_probes = [
+        ("LM Studio", "lmstudio", "http://127.0.0.1:1234/v1"),
+        ("MLX-LM Server", "mlx", "http://127.0.0.1:8080/v1"),
+        ("llama.cpp Server", "llamacpp", "http://127.0.0.1:11437/v1"),
+    ];
+
+    for (label, kind, base) in openai_probes {
+        match client.get(format!("{}/models", base)).send().await {
+            Ok(resp) if resp.status().is_success() => {
+                let mut count = 0;
+                if let Ok(json) = resp.json::<Value>().await {
+                    if let Some(arr) = json.get("data").and_then(|v| v.as_array()) {
+                        for item in arr {
+                            if let Some(model_name) = item.get("id").and_then(|v| v.as_str()) {
+                                let id = format!("{}/{}", kind, sanitize_id(model_name));
+                                let enabled = db.get_model_enabled(&id).unwrap_or(true);
+                                live_models.push(DiscoveredModel {
+                                    id,
+                                    name: model_name.to_string(),
+                                    path: base.to_string(),
+                                    format: ModelFormat::RemoteLocal,
+                                    runtime_hint: kind.to_string(),
+                                    endpoint_url: Some(base.to_string()),
+                                    size_bytes: 0,
+                                    quantization: infer_quantization(model_name),
+                                    enabled,
+                                    live: true,
+                                });
+                                count += 1;
+                            }
+                        }
+                    }
+                }
+                runtimes.push(DetectedRuntime {
+                    name: label.to_string(),
+                    kind: kind.to_string(),
+                    endpoint_url: base.to_string(),
+                    running: true,
+                    model_count: count,
+                });
+            }
+            _ => {
+                runtimes.push(DetectedRuntime {
+                    name: label.to_string(),
+                    kind: kind.to_string(),
+                    endpoint_url: base.to_string(),
+                    running: false,
+                    model_count: 0,
+                });
+            }
+        }
+    }
+
+    (runtimes, live_models)
+}
+
+/// Scans multiple user-configured directories + standard macOS AI folders for local weights.
 pub fn discover_models(db: &Database) -> Vec<DiscoveredModel> {
     let paths = match db.list_model_paths() {
         Ok(p) => p,
@@ -43,8 +179,59 @@ pub fn discover_models(db: &Database) -> Vec<DiscoveredModel> {
         scan_directory(&root, db, &mut discovered, &mut seen_ids);
     }
 
+    // Also scan ~/.ollama/models/manifests if present on disk even when Ollama daemon is stopped
+    if let Some(home) = dirs::home_dir() {
+        let ollama_manifests = home.join(".ollama/models/manifests/registry.ollama.ai/library");
+        if ollama_manifests.is_dir() {
+            scan_ollama_manifests(&ollama_manifests, db, &mut discovered, &mut seen_ids);
+        }
+    }
+
     discovered.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     discovered
+}
+
+fn scan_ollama_manifests(
+    library_dir: &Path,
+    db: &Database,
+    out: &mut Vec<DiscoveredModel>,
+    seen_ids: &mut HashSet<String>,
+) {
+    let Ok(models) = std::fs::read_dir(library_dir) else {
+        return;
+    };
+    for model_entry in models.filter_map(|e| e.ok()) {
+        if !model_entry.path().is_dir() {
+            continue;
+        }
+        let model_name = model_entry.file_name().to_string_lossy().to_string();
+        let Ok(tags) = std::fs::read_dir(model_entry.path()) else {
+            continue;
+        };
+        for tag_entry in tags.filter_map(|e| e.ok()) {
+            if !tag_entry.path().is_file() {
+                continue;
+            }
+            let tag = tag_entry.file_name().to_string_lossy().to_string();
+            let full_name = format!("{}:{}", model_name, tag);
+            let id = format!("ollama/{}", full_name);
+            if seen_ids.insert(id.clone()) {
+                let enabled = db.get_model_enabled(&id).unwrap_or(true);
+                out.push(DiscoveredModel {
+                    id,
+                    name: full_name,
+                    path: tag_entry.path().to_string_lossy().to_string(),
+                    format: ModelFormat::Ollama,
+                    runtime_hint: "ollama".to_string(),
+                    endpoint_url: Some("http://127.0.0.1:11434/v1".to_string()),
+                    size_bytes: 0,
+                    quantization: None,
+                    enabled,
+                    live: false,
+                });
+            }
+        }
+    }
 }
 
 fn expand_tilde(raw: &str) -> PathBuf {
@@ -64,7 +251,6 @@ fn scan_directory(
 ) {
     let mut mlx_dirs: HashSet<PathBuf> = HashSet::new();
 
-    // First pass: detect MLX directories (containing config.json + *.safetensors)
     for entry in WalkDir::new(root)
         .max_depth(5)
         .follow_links(true)
@@ -88,16 +274,17 @@ fn scan_directory(
                     path: dir_path.to_string_lossy().to_string(),
                     format: ModelFormat::Mlx,
                     runtime_hint: "mlx-lm".to_string(),
+                    endpoint_url: None,
                     size_bytes,
                     quantization: infer_quantization(&dir_name),
                     enabled,
+                    live: false,
                 });
                 mlx_dirs.insert(dir_path);
             }
         }
     }
 
-    // Second pass: detect standalone .gguf and non-MLX .safetensors files
     for entry in WalkDir::new(root)
         .max_depth(5)
         .follow_links(true)
@@ -135,9 +322,11 @@ fn scan_directory(
                         path: path.to_string_lossy().to_string(),
                         format: ModelFormat::Gguf,
                         runtime_hint: "llama.cpp".to_string(),
+                        endpoint_url: None,
                         size_bytes,
                         quantization: infer_quantization(&fname),
                         enabled,
+                        live: false,
                     });
                 }
             }
@@ -156,9 +345,11 @@ fn scan_directory(
                         path: path.to_string_lossy().to_string(),
                         format: ModelFormat::Safetensors,
                         runtime_hint: "mlx-lm".to_string(),
+                        endpoint_url: None,
                         size_bytes,
                         quantization: infer_quantization(&fname),
                         enabled,
+                        live: false,
                     });
                 }
             }
@@ -172,7 +363,7 @@ fn is_mlx_model_dir(dir: &Path) -> bool {
     if !has_config {
         return false;
     }
-    let has_weights = std::fs::read_dir(dir)
+    std::fs::read_dir(dir)
         .ok()
         .map(|entries| {
             entries.filter_map(|e| e.ok()).any(|e| {
@@ -183,8 +374,7 @@ fn is_mlx_model_dir(dir: &Path) -> bool {
                     .unwrap_or(false)
             })
         })
-        .unwrap_or(false);
-    has_weights
+        .unwrap_or(false)
 }
 
 fn dir_safetensors_size(dir: &Path) -> u64 {
@@ -209,7 +399,7 @@ fn dir_safetensors_size(dir: &Path) -> u64 {
 fn sanitize_id(name: &str) -> String {
     name.chars()
         .map(|c| {
-            if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' || c == ':' {
                 c.to_ascii_lowercase()
             } else {
                 '-'
@@ -258,7 +448,6 @@ mod tests {
         assert!(models.iter().any(|m| m.format == ModelFormat::Gguf && m.quantization.as_deref() == Some("Q4_K_M")));
         assert!(models.iter().any(|m| m.format == ModelFormat::Mlx && m.quantization.as_deref() == Some("4BIT")));
 
-        // Toggle one off
         let gguf_id = models.iter().find(|m| m.format == ModelFormat::Gguf).unwrap().id.clone();
         db.set_model_enabled(&gguf_id, false).unwrap();
         let models_after = discover_models(&db);

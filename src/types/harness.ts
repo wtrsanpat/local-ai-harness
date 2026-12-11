@@ -34,11 +34,26 @@ export interface DiscoveredModel {
   id: string;
   name: string;
   path: string;
-  format: 'gguf' | 'mlx' | 'safetensors';
+  format: 'gguf' | 'mlx' | 'safetensors' | 'ollama' | 'remotelocal';
   runtime_hint: string;
+  endpoint_url: string | null;
   size_bytes: number;
   quantization: string | null;
   enabled: boolean;
+  live: boolean;
+}
+
+export interface DetectedRuntime {
+  name: string;
+  kind: string;
+  endpoint_url: string;
+  running: boolean;
+  model_count: number;
+}
+
+export interface DiscoverySnapshot {
+  runtimes: DetectedRuntime[];
+  models: DiscoveredModel[];
 }
 
 export interface SlmTierConfig {
@@ -128,10 +143,18 @@ export interface SandboxLease {
   project_id: string;
   vm_name: string;
   backend: string;
+  available_backends: string[];
   workspace_mount: string;
   memory_gb: number;
   cpus: number;
   browser_cdp_port: number;
   status: string;
   leased_at: string;
+}
+
+export interface SandboxExecResult {
+  exit_code: number;
+  stdout: string;
+  stderr: string;
+  backend_used: string;
 }

@@ -8,6 +8,7 @@ import { SkillStudio } from './components/SkillStudio';
 import type {
   ChatMessage,
   Conversation,
+  DetectedRuntime,
   DiscoveredModel,
   HarnessSettings,
   ModelPathConfig,
@@ -23,24 +24,43 @@ export const App: React.FC = () => {
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [settings, setSettings] = useState<HarnessSettings | null>(null);
+  const [runtimes, setRuntimes] = useState<DetectedRuntime[]>([]);
   const [modelPaths, setModelPaths] = useState<ModelPathConfig[]>([]);
   const [models, setModels] = useState<DiscoveredModel[]>([]);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeView, setActiveView] = useState<'chat' | 'sandbox' | 'skills'>('chat');
 
+  const refreshAiDiscovery = async () => {
+    const snap = await backend.detectLocalAi();
+    setRuntimes(snap.runtimes);
+    setModels(snap.models);
+    return snap;
+  };
+
   useEffect(() => {
     const bootstrap = async () => {
-      const [projs, cfg, paths, foundModels] = await Promise.all([
+      const [projs, cfg, paths, snap] = await Promise.all([
         backend.listProjects(),
         backend.getSettings(),
         backend.listModelPaths(),
-        backend.scanModels(),
+        backend.detectLocalAi(),
       ]);
 
       setProjects(projs);
-      setSettings(cfg);
       setModelPaths(paths);
-      setModels(foundModels);
+      setRuntimes(snap.runtimes);
+      setModels(snap.models);
+
+      // Auto-select the first live model on the user's Mac if none is selected yet
+      let effectiveSettings = cfg;
+      if (!cfg.active_model_id && snap.models.length > 0) {
+        const preferred = snap.models.find((m) => m.live && m.enabled) ?? snap.models[0];
+        effectiveSettings = await backend.saveSettings({
+          ...cfg,
+          active_model_id: preferred.id,
+        });
+      }
+      setSettings(effectiveSettings);
 
       const convMap: Record<string, Conversation[]> = {};
       for (const p of projs) {
@@ -75,11 +95,15 @@ export const App: React.FC = () => {
     );
   }, [conversationsByProject, activeProjectId, activeConversationId]);
 
-  const activeModelName = useMemo(() => {
-    if (!settings?.active_model_id) return 'No model selected';
-    const match = models.find((m) => m.id === settings.active_model_id);
-    return match ? match.name : settings.active_model_id;
+  const activeModel = useMemo(() => {
+    if (!settings?.active_model_id) return null;
+    return models.find((m) => m.id === settings.active_model_id) ?? null;
   }, [settings, models]);
+
+  const liveRuntimeCount = useMemo(
+    () => runtimes.filter((r) => r.running).length,
+    [runtimes],
+  );
 
   const handleSelectConversation = async (projectId: string, conversationId: string) => {
     setActiveProjectId(projectId);
@@ -91,7 +115,7 @@ export const App: React.FC = () => {
     const proj = await backend.createProject(name, rootPath, '');
     const convo = await backend.createConversation(
       proj.id,
-      'New Thread',
+      'New Chat',
       settings?.active_model_id ?? null,
     );
     setProjects((prev) => [...prev, proj]);
@@ -104,7 +128,7 @@ export const App: React.FC = () => {
   const handleCreateConversation = async (projectId: string) => {
     const convo = await backend.createConversation(
       projectId,
-      `Thread ${(conversationsByProject[projectId]?.length ?? 0) + 1}`,
+      `Chat ${(conversationsByProject[projectId]?.length ?? 0) + 1}`,
       settings?.active_model_id ?? null,
     );
     setConversationsByProject((prev) => ({
@@ -120,18 +144,18 @@ export const App: React.FC = () => {
   const handleAddModelPath = async (path: string) => {
     await backend.addModelPath(path);
     setModelPaths(await backend.listModelPaths());
-    setModels(await backend.scanModels());
+    await refreshAiDiscovery();
   };
 
   const handleRemoveModelPath = async (id: string) => {
     await backend.removeModelPath(id);
     setModelPaths(await backend.listModelPaths());
-    setModels(await backend.scanModels());
+    await refreshAiDiscovery();
   };
 
   const handleToggleModel = async (modelId: string, enabled: boolean) => {
     await backend.toggleModel(modelId, enabled);
-    setModels(await backend.scanModels());
+    await refreshAiDiscovery();
   };
 
   const handleSelectActiveModel = async (modelId: string) => {
@@ -161,14 +185,14 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-zinc-950 text-zinc-100">
+    <div className="flex h-screen w-screen overflow-hidden bg-[#0d0d10] text-zinc-100">
       <Sidebar
         projects={projects}
         conversationsByProject={conversationsByProject}
         activeProjectId={activeProjectId}
         activeConversationId={activeConversationId}
-        activeModelName={activeModelName}
-        localApiRunning={settings?.local_api_enabled ?? false}
+        activeModelName={activeModel?.name ?? 'No model selected'}
+        liveRuntimeCount={liveRuntimeCount}
         onSelectConversation={handleSelectConversation}
         onCreateProject={handleCreateProject}
         onCreateConversation={handleCreateConversation}
@@ -182,9 +206,12 @@ export const App: React.FC = () => {
           project={activeProject}
           conversation={activeConversation}
           messages={messages}
-          activeModelName={activeModelName}
+          models={models}
+          activeModel={activeModel}
+          onSelectModel={handleSelectActiveModel}
           onMessagesChange={setMessages}
           onTriggerLearnMode={() => setActiveView('skills')}
+          onOpenVm={() => setActiveView('sandbox')}
         />
       )}
 
@@ -197,11 +224,12 @@ export const App: React.FC = () => {
           open={settingsOpen}
           onClose={() => setSettingsOpen(false)}
           settings={settings}
+          runtimes={runtimes}
           modelPaths={modelPaths}
           models={models}
           onAddModelPath={handleAddModelPath}
           onRemoveModelPath={handleRemoveModelPath}
-          onRescanModels={async () => setModels(await backend.scanModels())}
+          onRescanModels={() => void refreshAiDiscovery()}
           onToggleModel={handleToggleModel}
           onSelectActiveModel={handleSelectActiveModel}
           onToggleLocalApi={handleToggleLocalApi}

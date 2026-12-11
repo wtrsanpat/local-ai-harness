@@ -2,6 +2,7 @@ import type {
   ChatMessage,
   Conversation,
   DiscoveredModel,
+  DiscoverySnapshot,
   HarnessSettings,
   IntentRoutingResult,
   LocalApiInfo,
@@ -9,6 +10,7 @@ import type {
   PermissionReviewResult,
   PluginManifest,
   Project,
+  SandboxExecResult,
   SandboxLease,
   SkillScript,
 } from '../types/harness';
@@ -28,21 +30,13 @@ async function tauriInvoke<T>(cmd: string, args?: Record<string, unknown>): Prom
   return invoke<T>(cmd, args);
 }
 
-// In-memory browser preview fallback so the UI works both inside Tauri WKWebView and standalone Vite dev
 const mockState = {
   projects: [
     {
       id: 'proj-1',
       name: 'Default Workspace',
-      root_path: '~/Projects/local-ai-harness',
+      root_path: '~/Projects',
       context_prompt: 'Privacy-first local AI harness on macOS Apple Silicon.',
-      created_at: new Date().toISOString(),
-    },
-    {
-      id: 'proj-2',
-      name: 'Desktop Automation',
-      root_path: '~/Automations',
-      context_prompt: 'AX-first macOS automation & /learn workflow synthesis.',
       created_at: new Date().toISOString(),
     },
   ] as Project[],
@@ -50,41 +44,13 @@ const mockState = {
     {
       id: 'conv-1',
       project_id: 'proj-1',
-      title: 'Architecture & Local Runtime',
-      model_id: 'mlx/qwen2.5-14b-instruct-4bit',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-    {
-      id: 'conv-2',
-      project_id: 'proj-1',
-      title: 'MicroVM Sandbox Check',
-      model_id: 'gguf/llama-3.2-3b-instruct-q4_k_m',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    },
-    {
-      id: 'conv-3',
-      project_id: 'proj-2',
-      title: 'Invoice Row Processing (/learn)',
-      model_id: 'mlx/qwen2.5-14b-instruct-4bit',
+      title: 'New Chat',
+      model_id: 'ollama/llama3.2:latest',
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     },
   ] as Conversation[],
-  messages: {
-    'conv-1': [
-      {
-        id: 'm-1',
-        conversation_id: 'conv-1',
-        role: 'assistant',
-        content:
-          'MausForge is ready on Apple Silicon. Use `/skill <name>` to run a learned workflow, `/learn` to record a new demonstration, or queue prompts & steer live while streaming.',
-        steering_notes: [],
-        created_at: new Date().toISOString(),
-      },
-    ],
-  } as Record<string, ChatMessage[]>,
+  messages: {} as Record<string, ChatMessage[]>,
   modelPaths: [
     { id: 'mp-1', path: '~/.cache/lm-studio/models', enabled: true },
     { id: 'mp-2', path: '~/.cache/huggingface/hub', enabled: true },
@@ -92,41 +58,23 @@ const mockState = {
   ] as ModelPathConfig[],
   models: [
     {
-      id: 'mlx/qwen2.5-14b-instruct-4bit',
-      name: 'Qwen2.5-14B-Instruct-4bit',
-      path: '~/.cache/huggingface/hub/Qwen2.5-14B-Instruct-4bit',
-      format: 'mlx',
-      runtime_hint: 'mlx-lm',
-      size_bytes: 8_240_000_000,
-      quantization: '4BIT',
-      enabled: true,
-    },
-    {
-      id: 'gguf/llama-3.2-3b-instruct-q4_k_m',
-      name: 'Llama-3.2-3B-Instruct-Q4_K_M',
-      path: '~/.cache/lm-studio/models/Llama-3.2-3B-Instruct-Q4_K_M.gguf',
-      format: 'gguf',
-      runtime_hint: 'llama.cpp',
+      id: 'ollama/llama3.2:latest',
+      name: 'llama3.2:latest',
+      path: 'http://127.0.0.1:11434/v1',
+      format: 'ollama',
+      runtime_hint: 'ollama',
+      endpoint_url: 'http://127.0.0.1:11434/v1',
       size_bytes: 2_020_000_000,
       quantization: 'Q4_K_M',
       enabled: true,
-    },
-    {
-      id: 'gguf/qwen2.5-0.5b-instruct-q4_k_m',
-      name: 'Qwen2.5-0.5B-Instruct-Q4_K_M',
-      path: '~/Models/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
-      format: 'gguf',
-      runtime_hint: 'llama.cpp',
-      size_bytes: 398_000_000,
-      quantization: 'Q4_K_M',
-      enabled: true,
+      live: true,
     },
   ] as DiscoveredModel[],
   settings: {
-    active_model_id: 'mlx/qwen2.5-14b-instruct-4bit',
-    local_api_enabled: true,
+    active_model_id: 'ollama/llama3.2:latest',
+    local_api_enabled: false,
     local_api_port: 11435,
-    local_api_key: 'sk-local-mausforge-demo-9f3a8c12e7b4',
+    local_api_key: 'sk-local-mausforge-demo',
     host_computer_use_enabled: false,
     vm_memory_gb: 4,
     vm_cpus: 2,
@@ -137,19 +85,7 @@ const mockState = {
       slm_endpoint_url: 'http://127.0.0.1:11436/v1',
     },
   } as HarnessSettings,
-  plugins: [
-    {
-      id: 'filesystem-mcp',
-      name: 'Workspace Filesystem MCP',
-      version: '0.1.0',
-      description: 'Scoped read/write access inside active project workspace.',
-      transport: 'stdio',
-      command: 'npx',
-      args: ['-y', '@modelcontextprotocol/server-filesystem'],
-      endpoint_url: null,
-      enabled: true,
-    },
-  ] as PluginManifest[],
+  plugins: [] as PluginManifest[],
 };
 
 export const backend = {
@@ -160,11 +96,7 @@ export const backend = {
 
   async createProject(name: string, rootPath: string, contextPrompt: string): Promise<Project> {
     if (isTauriRuntime()) {
-      return tauriInvoke('create_project', {
-        name,
-        rootPath,
-        contextPrompt,
-      });
+      return tauriInvoke('create_project', { name, rootPath, contextPrompt });
     }
     const proj: Project = {
       id: `proj-${Date.now()}`,
@@ -233,6 +165,29 @@ export const backend = {
     return msg;
   },
 
+  async detectLocalAi(): Promise<DiscoverySnapshot> {
+    if (isTauriRuntime()) return tauriInvoke('detect_local_ai');
+    return {
+      runtimes: [
+        {
+          name: 'Ollama',
+          kind: 'ollama',
+          endpoint_url: 'http://127.0.0.1:11434/v1',
+          running: true,
+          model_count: 1,
+        },
+        {
+          name: 'LM Studio',
+          kind: 'lmstudio',
+          endpoint_url: 'http://127.0.0.1:1234/v1',
+          running: false,
+          model_count: 0,
+        },
+      ],
+      models: [...mockState.models],
+    };
+  },
+
   async listModelPaths(): Promise<ModelPathConfig[]> {
     if (isTauriRuntime()) return tauriInvoke('list_model_paths');
     return [...mockState.modelPaths];
@@ -251,7 +206,10 @@ export const backend = {
   },
 
   async scanModels(): Promise<DiscoveredModel[]> {
-    if (isTauriRuntime()) return tauriInvoke('scan_models');
+    if (isTauriRuntime()) {
+      const snap = await this.detectLocalAi();
+      return snap.models;
+    }
     return [...mockState.models];
   },
 
@@ -282,9 +240,6 @@ export const backend = {
       return tauriInvoke('toggle_local_api', { enabled, port, regenerateKey });
     }
     if (port) mockState.settings.local_api_port = port;
-    if (regenerateKey) {
-      mockState.settings.local_api_key = `sk-local-${Math.random().toString(16).slice(2)}${Math.random().toString(16).slice(2)}`;
-    }
     mockState.settings.local_api_enabled = enabled;
     return {
       running: enabled,
@@ -292,6 +247,17 @@ export const backend = {
       api_key: mockState.settings.local_api_key,
       port: mockState.settings.local_api_port,
     };
+  },
+
+  async chatWithModel(
+    endpointUrl: string,
+    modelName: string,
+    messages: Array<{ role: string; content: string }>,
+  ): Promise<string> {
+    if (isTauriRuntime()) {
+      return tauriInvoke('chat_with_model', { endpointUrl, modelName, messages });
+    }
+    return `Connected in browser preview mode. In the macOS app, this sends directly to ${modelName} at ${endpointUrl}.`;
   },
 
   async routeIntent(input: string): Promise<IntentRoutingResult> {
@@ -319,7 +285,7 @@ export const backend = {
       category: 'general_chat',
       preload_tools: [],
       matched_skill: null,
-      latency_ms: 6,
+      latency_ms: 5,
       model_used: mockState.settings.slm_config.intent_router_model,
     };
   },
@@ -332,8 +298,7 @@ export const backend = {
     if (isTauriRuntime()) {
       return tauriInvoke('review_permission', { toolName, payload, isHostOs });
     }
-    const lower = payload.toLowerCase();
-    if (lower.includes('rm -rf /')) {
+    if (payload.toLowerCase().includes('rm -rf /')) {
       return {
         decision: 'deny',
         risk_score: 100,
@@ -351,10 +316,38 @@ export const backend = {
     }
     return {
       decision: 'allow',
-      risk_score: 12,
-      rationale: 'Scoped inside isolated Apple Virtualization.framework microVM.',
+      risk_score: 10,
+      rationale: 'Scoped inside isolated sandbox workspace.',
       reviewer_model: mockState.settings.slm_config.permission_reviewer_model,
     };
+  },
+
+  async runSandboxCommand(
+    workspaceMount: string,
+    command: string,
+    forceApproved = false,
+  ): Promise<SandboxExecResult> {
+    if (isTauriRuntime()) {
+      return tauriInvoke('run_sandbox_command', {
+        workspaceMount,
+        command,
+        forceApproved,
+      });
+    }
+    return {
+      exit_code: 0,
+      stdout: `(preview) $ ${command}\nExecuted in ${workspaceMount}`,
+      stderr: '',
+      backend_used: 'apple_virtualization_framework',
+    };
+  },
+
+  async openIsolatedBrowserWindow(url: string): Promise<string> {
+    if (isTauriRuntime()) {
+      return tauriInvoke('open_isolated_browser_window', { url });
+    }
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return 'Opened in new tab (preview mode)';
   },
 
   async adaptSkillPreview(skill: SkillScript, instruction: string): Promise<SkillScript> {
@@ -363,7 +356,11 @@ export const backend = {
     }
     const pxMatch = instruction.match(/(\d+)\s*px/i);
     const cmMatch = instruction.match(/(\d+(?:\.\d+)?)\s*cm/i);
-    const px = pxMatch ? parseInt(pxMatch[1], 10) : cmMatch ? Math.round(parseFloat(cmMatch[1]) * 38.3) : 0;
+    const px = pxMatch
+      ? parseInt(pxMatch[1], 10)
+      : cmMatch
+        ? Math.round(parseFloat(cmMatch[1]) * 38.3)
+        : 0;
     const timesMatch = instruction.match(/(\d+)\s*(?:times|passes)/i);
     const times = timesMatch ? parseInt(timesMatch[1], 10) : 3;
     const lower = instruction.toLowerCase();
@@ -398,11 +395,12 @@ export const backend = {
       project_id: projectId,
       vm_name: `mausforge-vm-${projectId.slice(0, 8)}`,
       backend: 'apple_virtualization_framework',
+      available_backends: ['apple_virtualization_framework'],
       workspace_mount: workspaceMount,
       memory_gb: mockState.settings.vm_memory_gb,
       cpus: mockState.settings.vm_cpus,
       browser_cdp_port: 9222,
-      status: 'running',
+      status: 'ready',
       leased_at: new Date().toISOString(),
     };
   },
